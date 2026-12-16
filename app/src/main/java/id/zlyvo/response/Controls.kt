@@ -47,12 +47,14 @@ fun Trigger.title() = tr(listOf("Exact","Starts with","Ends with","Contains","Re
 @Composable
 fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, save: (Rule) -> Unit) {
     var r by remember(rule) { mutableStateOf(rule) }
-    var consent by remember(r.api, r.mode) { mutableStateOf(false) }
+    var consent by remember(rule.id, r.api) { mutableStateOf(r.api.isNotBlank() && rule.approvedFor == r.api) }
     val regexOk = r.mode != Trigger.REGEX || runCatching { com.google.re2j.Pattern.compile(r.keyword) }.isSuccess
-    val valid = regexOk && (r.api.isBlank() || consent) && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
+    val valid = regexOk && (r.api.isBlank() || consent || rule.approvedFor == r.api) && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
         (r.personal || r.groups) && (if (r.api.isBlank()) r.reply.isNotBlank() else r.api in profiles)
     FullEditor(dismiss, tr("Rule","Aturan"), {
-        save(r.copy(keyword = if (r.mode == Trigger.ALL_MESSAGES) "*" else r.keyword.trim()))
+        save(r.copy(approvedFor = if (consent) r.api else "",
+            enabled = (r.api.isEmpty() || consent) && (r.enabled || rule.api.isNotBlank() && rule.approvedFor.isBlank()),
+            keyword = if (r.mode == Trigger.ALL_MESSAGES) "*" else r.keyword.trim()))
     }, valid) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -73,6 +75,8 @@ fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, sa
                 if (r.api.isEmpty()) Field(tr("Reply text","Teks balasan"),r.reply,true) { r=r.copy(reply=it) }
                 else Toggle(tr("I agree to send matching data to this API","Saya setuju mengirim data yang cocok ke API ini"), consent) { consent=it }
             }
+            if (r.api.isNotBlank() && !consent && rule.approvedFor == r.api)
+                Hint(tr("Saving will turn this rule off.", "Menyimpan akan menonaktifkan aturan ini."))
             Panel {
                 Heading(tr("Audience","Penerima"))
                 Toggle(tr("Private chats","Chat pribadi"),r.personal) { r=r.copy(personal=it) }

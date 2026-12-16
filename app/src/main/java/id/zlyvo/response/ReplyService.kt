@@ -150,8 +150,41 @@ class ReplyService : NotificationListenerService() {
                 errorReply()
             }) { action, value, fetch, vars ->
                 log("DOWNLOADING_MEDIA", rule)
-                media.stage(action, value, fetch, item.input, vars, p.timeout)
-                log("READY_TO_SHARE", rule)
+                media.stage(action, value, fetch, item.input, vars, p.timeout) { file ->
+                    currentCoroutineContext().ensureActive()
+                    val settingsNow = options.first()
+                    if (!settingsNow.active || !Live.connected.value || vault.read(p.id) != draft ||
+                        dao.rules().first().none { it == rule }) {
+                        file.file.delete()
+                        log("CANCELLED",rule)
+                        return@stage true
+                    }
+                    currentCoroutineContext().ensureActive()
+                    val state = if (settingsNow.directMedia)
+                        item.attachment?.send(file) ?: Dispatch.NO_REPLY else Dispatch.NO_REPLY
+                    when {
+                        state == Dispatch.DISPATCHED -> {
+                            dao.markSent(item.key)
+                            log("DISPATCHED",rule,System.currentTimeMillis()-now)
+                            true
+                        }
+                        state == Dispatch.NO_REPLY && settingsNow.directMedia && settingsNow.linkFallback &&
+                            sender != null && action.source in listOf(Source.JSON_PATH,Source.PLAIN_TEXT) &&
+                            value.startsWith("https://") && value.length <= 3072 -> {
+                            val sent = dispatch(listOf(file.caption,value).filter { it.isNotBlank() }.joinToString("\n"))
+                            if (sent) {
+                                file.file.delete()
+                                log("LINK_DISPATCHED",rule)
+                            } else log("READY_TO_SHARE",rule)
+                            sent
+                        }
+                        else -> {
+                            if (settingsNow.directMedia) log(if (state == Dispatch.NO_REPLY) "MEDIA_UNSUPPORTED" else state.name,rule)
+                            log("READY_TO_SHARE",rule)
+                            false
+                        }
+                    }
+                }
             }
         if (!actions(null)) return
         if (!options.first().active || vault.read(p.id) != draft ||

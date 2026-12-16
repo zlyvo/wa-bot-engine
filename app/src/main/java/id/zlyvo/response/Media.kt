@@ -106,7 +106,8 @@ class MediaQueue @Inject constructor(app: Application) {
     }
 
     suspend fun stage(action: Action, value: String, result: Fetch, input: Incoming,
-                      vars: Variables, timeout: Int) = withContext(Dispatchers.IO) {
+                      vars: Variables, timeout: Int,
+                      deliver: suspend (Attachment) -> Boolean = { false }) = withContext(Dispatchers.IO) {
         lock.withLock {
             require(pending.value.size < 20)
             val temp = File(folder(), "partial")
@@ -162,7 +163,8 @@ class MediaQueue @Inject constructor(app: Application) {
                 check(temp.renameTo(target))
                 val item = Attachment(target, mime, vars.render(action.caption).take(1024),
                     input.group.ifBlank { input.sender }, input.pkg, action.kind)
-                pending.update { it + item }
+                ensureActive()
+                if (!deliver(item)) pending.update { it + item }
             } finally {
                 downloaded.value = null
                 temp.delete()

@@ -23,7 +23,7 @@ object StorageModule {
 }
 
 @HiltViewModel
-class BotViewModel @Inject constructor(val db: ReplyDao, private val app: Application) : ViewModel() {
+class BotViewModel @Inject constructor(val db: ReplyDao, val backup: Backup, private val app: Application) : ViewModel() {
     val rules = db.rules()
     val history = db.history()
     val events = db.events()

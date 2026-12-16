@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import android.view.WindowManager
 
 val LocalId = compositionLocalOf { false }
 @Composable fun tr(en: String, id: String) = if (LocalId.current) id else en
@@ -85,19 +88,26 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun FullEditor(close: () -> Unit, title: String, save: (() -> Unit)?, enabled: Boolean = true,
                content: @Composable ColumnScope.() -> Unit) {
-    Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
-        securePolicy = SecureFlagPolicy.SecureOn)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    TextButton(close) { Text(tr("Close","Tutup")) }
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (save != null) Button(save, enabled = enabled) { Text(tr("Save","Simpan")) }
-                }
-                content()
+    BackHandler(onBack = close)
+    val window = generateSequence(LocalView.current.context) { (it as? android.content.ContextWrapper)?.baseContext }
+        .filterIsInstance<android.app.Activity>().first().window
+    DisposableEffect(window) {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        val wasSecure = window.attributes.flags and secure != 0
+        window.addFlags(secure)
+        onDispose { if (!wasSecure) window.clearFlags(secure) }
+    }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("editor")) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(close) { Text(tr("Close","Tutup")) }
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (save != null) Button(save, enabled = enabled) { Text(tr("Save","Simpan")) }
             }
+            HorizontalDivider()
+            content()
         }
     }
 }

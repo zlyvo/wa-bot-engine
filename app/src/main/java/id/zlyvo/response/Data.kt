@@ -9,6 +9,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+@kotlinx.serialization.Serializable
 @Entity
 data class Rule(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -25,6 +26,7 @@ data class Rule(
     @ColumnInfo(defaultValue = "1") val groups: Boolean = true,
     @ColumnInfo(defaultValue = "1") val personal: Boolean = true,
     @ColumnInfo(defaultValue = "0") val sensitive: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val approvedFor: String = "",
     val enabled: Boolean = true
 )
 
@@ -65,6 +67,7 @@ interface ReplyDao {
     @Query("SELECT * FROM Rule ORDER BY priority DESC, id")
     fun rules(): Flow<List<Rule>>
 
+    @Insert suspend fun insertAll(rules: List<Rule>)
     @Upsert suspend fun save(rule: Rule)
     @Delete suspend fun delete(rule: Rule)
 
@@ -104,7 +107,15 @@ val upgrade = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [Rule::class, History::class, Event::class], version = 2, exportSchema = false)
+// In v3.0 an API rule could only be saved after accepting its disclosure.
+val migrateConsent = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Rule ADD COLUMN approvedFor TEXT NOT NULL DEFAULT ''")
+        db.execSQL("UPDATE Rule SET approvedFor = api WHERE api <> ''")
+    }
+}
+
+@Database(entities = [Rule::class, History::class, Event::class], version = 3, exportSchema = false)
 abstract class ReplyDatabase : RoomDatabase() {
     abstract fun dao(): ReplyDao
 
@@ -114,7 +125,7 @@ abstract class ReplyDatabase : RoomDatabase() {
         @Synchronized fun open(context: Context): ReplyDao {
             val database = instance ?: Room.databaseBuilder(
                 context.applicationContext, ReplyDatabase::class.java, "response.db"
-            ).addMigrations(upgrade).build().also { instance = it }
+            ).addMigrations(upgrade, migrateConsent).build().also { instance = it }
             return database.dao()
         }
     }
@@ -125,17 +136,20 @@ private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
 
-data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false)
+data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false, val directMedia: Boolean = false, val linkFallback: Boolean = false)
 
 val Context.options get() = store.data.map {
     Options(it[running] ?: false, it[delaySeconds] ?: 30, it[themeChoice] ?: 0,
-        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false)
+        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false,
+        it[directKey] ?: false, it[linksKey] ?: false)
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
 suspend fun Context.setDelay(value: Int) { store.edit { it[delaySeconds] = value } }
 suspend fun Context.saveTheme(value: Int) { store.edit { it[themeChoice] = value } }
 
+private val directKey = booleanPreferencesKey("directMedia")
+private val linksKey = booleanPreferencesKey("linkFallback")
 private val regularKey = booleanPreferencesKey("regular")
 private val businessKey = booleanPreferencesKey("business")
 private val parallelKey = intPreferencesKey("parallel")
@@ -149,5 +163,7 @@ suspend fun Context.applyLimits(o: Options) {
         it[parallelKey] = o.parallel
         it[daysKey] = o.days
         it[languageKey] = o.indonesian
+        it[directKey] = o.directMedia
+        it[linksKey] = o.directMedia && o.linkFallback
     }
 }

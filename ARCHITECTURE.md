@@ -16,3 +16,9 @@ Katalog mengambil GET dari koleksi Neoxr, menyaring entri error dan menyediakan 
 MediaQueue menyiapkan file secara serial di cache khusus. Unduhan CDN menggunakan klien terpisah, pembatasan DNS, HTTPS tanpa redirect dan tanpa kunci API. File diperiksa dari signature dan ukuran. Pengguna memulai ACTION_SEND melalui FileProvider dari Beranda. Status READY_TO_SHARE menyatakan file siap, tanpa klaim bahwa file sudah dikirim. Antrean ini berada di memori dan dibatasi 20 item.
 
 Compose menggunakan tema monokrom dan font OFL. Bahasa tersimpan di DataStore. Editor layar penuh memiliki area konten bergulir dan kontrol terpisah agar dapat digunakan dengan keyboard terbuka.
+
+## Versi 3.1
+
+Room v3 menyimpan ID profil yang disetujui pada tiap aturan. Migrasi mempertahankan izin aturan API yang sudah tersimpan. Ekspor JSON memisahkan konfigurasi dari identitas instalasi dan kunci. Impor membuat ID baru dan mengosongkan izin.
+
+Pengiriman langsung hanya memakai RemoteInput dengan tipe yang didukung serta PendingIntent dari paket dan pengguna yang sesuai. Akses baca URI dibatasi ke file dan paket tujuan. Jika tidak didukung, tautan dapat dibalas hanya setelah pengguna mengaktifkan opsi tersebut. File lain memakai konfirmasi manual.

@@ -49,8 +49,14 @@ fun LazyListScope.apiList(profiles: List<Profile>, vm: ApiViewModel, rules: List
                 TextButton({ vm.open(p,duplicate=true) }) { Text(tr("Copy","Salin")) }
                 TextButton({ confirm=true }) { Text(tr("Delete","Hapus"),color=MaterialTheme.colorScheme.error) }
             }
+            val linked = rules.filter { it.api == p.id }
+            linked.forEach { rule ->
+                OutlinedButton({ add(rule) },Modifier.fillMaxWidth()) {
+                    Text(tr("Edit rule","Ubah aturan") + " · " + rule.name.ifBlank { rule.keyword })
+                }
+            }
             OutlinedButton({ add(Rule(keyword="."+p.endpoint.substringAfterLast('/'),reply="",api=p.id,trigger="STARTS_WITH")) },
-                enabled=p.catalogBound) { Text(tr("Link command","Hubungkan perintah")) }
+                enabled=p.catalogBound) { Text(if (linked.isEmpty()) tr("Link command","Hubungkan perintah") else tr("Add another command","Tambah perintah lain")) }
         }
         if (confirm) {
             if (rules.any { it.api==p.id }) AlertDialog(onDismissRequest={ confirm=false },
@@ -246,8 +252,8 @@ private fun LazyListScope.actions(vm: ApiViewModel,d: Draft) {
             }
             if(json) OutlinedButton({vm.selected=i;vm.tab=1}) {Text(tr("Pick from Fetch","Pilih dari Fetch"))}
             if(a.kind!=Kind.TEXT) {
-                Hint(tr("Open Home to confirm the recipient in WhatsApp. Voice notes and stickers use audio or image files.",
-                    "Buka Beranda untuk memilih penerima di WhatsApp. Pesan suara dan stiker dikirim sebagai file audio atau gambar."))
+                Hint(tr("Choose delivery in Settings. Unsupported files wait on Home. Voice notes and stickers use audio or image files.",
+                    "Pilih pengiriman di Setelan. File yang tidak didukung menunggu di Beranda. Pesan suara dan stiker dikirim sebagai file audio atau gambar."))
                 Field(tr("Caption","Keterangan"),a.caption,true) { edit(a.copy(caption=it)) }
                 Field(tr("File name","Nama file"),a.filename) { edit(a.copy(filename=it)) }
                 Field(tr("Size limit · 1–64 MB","Batas ukuran · 1–64 MB"),a.maxMb.toString()) { edit(a.copy(maxMb=it.toIntOrNull() ?: 0)) }

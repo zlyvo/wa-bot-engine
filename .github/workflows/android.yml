@@ -25,11 +25,11 @@ jobs:
       - name: Uji, periksa, dan buat APK
         run: bash gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       - name: Siapkan APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk WA-Bot-Engine-v3.0-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk WA-Bot-Engine-v3.1-debug.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: WA-Bot-Engine-v3.0-debug
-          path: WA-Bot-Engine-v3.0-debug.apk
+          name: WA-Bot-Engine-v3.1-debug
+          path: WA-Bot-Engine-v3.1-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -57,4 +57,7 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: bash gradlew connectedDebugAndroidTest
+          script: |
+            adb shell wm size 720x1280
+            adb shell wm density 320
+            bash gradlew connectedDebugAndroidTest

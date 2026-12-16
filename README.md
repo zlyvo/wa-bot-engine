@@ -1,10 +1,10 @@
-# WA Bot Engine 3.0
+# WA Bot Engine 3.1
 
 Android 8+ • Kotlin • Compose. Local rules, catalog commands and assisted sharing for WhatsApp and WhatsApp Business. Independent project. No QR pairing, root or modified client.
 
 ## Install
 
-Sign in to GitHub, open [Android APK](https://github.com/zlyvo/whatsapp-response/actions/workflows/android.yml) and download **WA-Bot-Engine-v3.0-debug** from a successful run on main. Extract the ZIP. The APK is for testing. Debug signatures may differ across builds. Record your rules first because uninstalling an older build deletes its local data.
+Sign in to GitHub, open [Android APK](https://github.com/zlyvo/whatsapp-response/actions/workflows/android.yml) and download **WA-Bot-Engine-v3.1-debug** from a successful run on main. Extract the ZIP. The APK is for testing. Debug signatures may differ across builds. Record your rules first because uninstalling an older build deletes its local data.
 
 ## Setup
 
@@ -19,7 +19,7 @@ Sign in to GitHub, open [Android APK](https://github.com/zlyvo/whatsapp-response
 
 Select an endpoint, run Fetch, select a JSON field containing an HTTPS file URL and choose **Replies → Type**. Use IMAGE, VIDEO, AUDIO, DOCUMENT or AUTO_DETECT. For a Base64 JSON field choose BASE64 with its JSON path. For a binary endpoint use RAW_BINARY. For an API that returns a URL as plain text use PLAIN_TEXT. Captions and filenames accept template variables such as `{{response.data.title}}`. The extension is derived from file content. Multiple reply actions execute in order.
 
-When a matching WhatsApp message arrives, the file is downloaded into the app cache. Open **Home → Ready to share → Open WhatsApp**. Check the recipient in WhatsApp and confirm sending. Media is never silently sent via Accessibility. Voice notes and stickers fall back to ordinary audio and images. Sharing opens the appropriate WhatsApp package, and the app cannot confirm delivery. Text remains automatic.
+With assisted sharing, the file is downloaded into the app cache. Open **Home → Ready to share → Open WhatsApp**. Check the recipient in WhatsApp and confirm sending. Media is never silently sent via Accessibility. Voice notes and stickers fall back to ordinary audio and images. Sharing opens the appropriate WhatsApp package, and the app cannot confirm delivery. Text remains automatic.
 
 ## Privacy and limits
 
@@ -31,3 +31,11 @@ When a matching WhatsApp message arrives, the file is downloaded into the app ca
 ## Build
 
 Use JDK 17 and Android SDK 35. Run `bash gradlew testDebugUnitTest lintDebug assembleDebug` and `bash gradlew connectedDebugAndroidTest` with an emulator. GitHub Actions runs both jobs. See [architecture](ARCHITECTURE.md) and [development plan](DEVELOPMENT_PLAN.md).
+
+## Changes in 3.1
+
+- In Settings, **Try direct file reply** opts in to automatically attaching files to the original WhatsApp reply action. It only works when the notification explicitly supports that MIME type. Many WhatsApp versions expose text only. An accepted Android action is not proof of delivery. No screen automation is used.
+- **Send link if unsupported** is a separate opt-in. It sends the original HTTPS media URL for URL-based files if the attachment action is unavailable. Signed URLs can grant access to the file. Binary responses without a link remain on Home. Failed or expired actions are never automatically retried.
+- Edit a linked rule directly on the API page. Consent persists per saved rule and profile. Changing profiles requires fresh consent. Revoking consent disables the rule.
+- **Export configuration** writes a private JSON file using the Android document picker. It includes profiles, rules and contact filters. Keep it safe. The shared API key, approvals, history and downloaded files are excluded. **Import as inactive copies** restores new profiles and linked rules. Configure your key separately, review the imported settings and enable the copies. Files up to 4 MiB are supported.
+- The app uses rounded monochrome branding. Adaptive launcher masks and themed icons depend on Android and your launcher.

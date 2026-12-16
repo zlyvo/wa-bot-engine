@@ -1,6 +1,14 @@
 package id.zlyvo.response
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -15,7 +23,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -45,7 +52,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val config by vm.settings.collectAsState(Options())
-            AppTheme(config) { Screens(config) }
+            AppTheme(config) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Screens(config) } }
         }
     }
 
@@ -78,8 +85,32 @@ class MainActivity : ComponentActivity() {
             restoreState = true
         }
         fun permissions() = startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        Scaffold(bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        var transfer by rememberSaveable { mutableStateOf("") }
+        fun transferFile(uri: android.net.Uri?, exporting: Boolean) {
+            if (uri == null) return
+            transfer = "busy"
+            lifecycleScope.launch {
+                transfer = try {
+                    if (exporting) { vm.backup.write(uri); "saved" }
+                    else { vm.backup.read(uri); "restored" }
+                } catch (_: Exception) { "error" }
+            }
+        }
+        val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+            transferFile(it,true)
+        }
+        val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+            transferFile(it,false)
+        }
+        val editing = api.browsing || api.draft != null || editor != null || keyDialog
+        val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Scaffold(
+            modifier = (if (editing) Modifier.clearAndSetSemantics {} else Modifier)
+                .fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("mainScreen"),
+            contentWindowInsets = WindowInsets(0,0,0,0),
+            bottomBar = {
+            if (!keyboard)
+            NavigationBar(windowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { i, label ->
                     NavigationBarItem(current == i.toString(), { go(i) }, { Icon(icons[i],label) },
                         label = { Text(label, maxLines = 1, softWrap = false,
@@ -87,13 +118,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }) { inset ->
-            NavHost(nav,"0",Modifier.padding(inset).imePadding().grid()) {
+            NavHost(nav,"0",Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset).grid()) {
                 tabs.indices.forEach { i ->
                     composable(i.toString()) {
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                        LazyColumn(Modifier.fillMaxSize().testTag("page$i"), contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             item {
-                                Text(if (i == 0) "WA Bot Engine" else tabs[i], style = MaterialTheme.typography.headlineMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (i == 0) Icon(painterResource(R.drawable.bot_mark),null,
+                                        Modifier.size(44.dp).clip(MaterialTheme.shapes.extraLarge)
+                                            .background(MaterialTheme.colorScheme.primary).padding(6.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimary)
+                                    Text(if (i == 0) "WA Bot Engine" else tabs[i], style = MaterialTheme.typography.headlineMedium)
+                                }
                             }
                             when (i) {
                                 0 -> {
@@ -144,7 +181,9 @@ class MainActivity : ComponentActivity() {
                                     } }
                                     if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or link an API profile.","Buat balasan lokal atau hubungkan profil API.")) } }
                                     items(rules,key={it.id}) { r -> Panel {
-                                        Toggle(r.name.ifBlank { r.keyword }, r.enabled) { vm.save(r.copy(enabled=it)) }
+                                        Toggle(r.name.ifBlank { r.keyword }, r.enabled) {
+                                            if (it && r.approvedFor != r.api) editor=r else vm.save(r.copy(enabled=it))
+                                        }
                                         Hint("${r.mode.title()}  ·  ${r.keyword}  ·  P${r.priority}")
                                         Text(if (r.api.isEmpty()) r.reply else "API · " + (names[r.api] ?: "—"))
                                         Row {
@@ -189,7 +228,40 @@ class MainActivity : ComponentActivity() {
                                     } }
                                     item { Panel {
                                         fun limits(next: Options) { lifecycleScope.launch { applyLimits(next) } }
-                                        Toggle(tr("Auto reply","Balasan otomatis"),o.active,vm::activate)
+                                        Heading(tr("Media delivery","Pengiriman media"))
+                                    Toggle(tr("Try direct file reply","Coba balas file langsung"),o.directMedia) {
+                                        limits(o.copy(directMedia=it))
+                                    }
+                                    Hint(tr("Needs attachment support in the WhatsApp notification. Otherwise the file waits on Home.",
+                                        "Perlu dukungan lampiran di notifikasi WhatsApp. Jika tidak tersedia, file menunggu di Beranda."))
+                                    if (o.directMedia) {
+                                        Toggle(tr("Send link if unsupported","Kirim tautan jika tidak didukung"),o.linkFallback) {
+                                            limits(o.copy(linkFallback=it))
+                                        }
+                                        Hint(tr("Shares the original HTTPS media URL with the chat. Signed links may grant access.",
+                                            "Mengirim URL HTTPS asli ke chat. Tautan bertanda tangan dapat memberi akses."))
+                                    }
+                                } }
+                                item { Panel {
+                                    Heading(tr("Configuration","Konfigurasi"))
+                                    Hint(tr("JSON includes profiles, rules and contact filters. Keep it private. API key, logs and consent are excluded.",
+                                        "JSON berisi profil, aturan dan filter kontak. Simpan secara pribadi. Kunci API, log dan izin tidak disertakan."))
+                                    OutlinedButton({ exporter.launch("WA-Bot-Engine-config.json") }, enabled=transfer!="busy") {
+                                        Text(tr("Export configuration","Ekspor konfigurasi"))
+                                    }
+                                    OutlinedButton({ importer.launch(arrayOf("application/json","text/plain")) }, enabled=transfer!="busy") {
+                                        Text(tr("Import as inactive copies","Impor sebagai salinan nonaktif"))
+                                    }
+                                    when (transfer) {
+                                        "busy" -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        "saved" -> Text(tr("Export complete","Ekspor selesai"))
+                                        "restored" -> Text(tr("Imported. Review and enable profiles and rules.","Berhasil diimpor. Periksa dan aktifkan profil serta aturan."))
+                                        "error" -> Text(tr("Check the file, configuration and embedded secrets.","Periksa file, konfigurasi dan data rahasia."),color=MaterialTheme.colorScheme.error)
+                                    }
+                                } }
+                                item { Panel {
+                                    fun limits(next: Options) { lifecycleScope.launch { applyLimits(next) } }
+                                    Toggle(tr("Auto reply","Balasan otomatis"),o.active,vm::activate)
                                         Toggle("WhatsApp",o.regular) { limits(o.copy(regular=it)) }
                                         Toggle("WhatsApp Business",o.business) { limits(o.copy(business=it)) }
                                         var seconds by remember(o.seconds) { mutableStateOf(o.seconds.toString()) }
@@ -203,7 +275,7 @@ class MainActivity : ComponentActivity() {
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 3.0")
+                                        Hint("WA Bot Engine · 3.1")
                                     } }
                                 }
                             }

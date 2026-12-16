@@ -32,7 +32,7 @@ data class Incoming(
 )
 
 fun Rule.accepts(input: Incoming): Boolean {
-    if (!enabled || (api.isEmpty() && reply.isBlank())) return false
+    if (!enabled || api != approvedFor || (api.isEmpty() && reply.isBlank())) return false
     if (input.isGroup && !groups || !input.isGroup && !personal) return false
     fun listed(list: String) = list.split(',', '\n').any {
         val value = it.trim()
