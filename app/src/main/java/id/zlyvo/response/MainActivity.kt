@@ -30,9 +30,14 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+import androidx.activity.viewModels
+import androidx.navigation.compose.*
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var granted by mutableStateOf(false)
-    private val db by lazy { ReplyDatabase.open(this) }
+    private val vm by viewModels<BotViewModel>()
 
     override fun onResume() {
         super.onResume()
@@ -43,9 +48,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val config by remember { options }.collectAsState(Options())
-            val rules by remember { db.rules() }.collectAsState(emptyList())
-            val history by remember { db.history() }.collectAsState(emptyList())
+            val config by vm.settings.collectAsState(Options())
+            val rules by vm.rules.collectAsState(emptyList())
+            val history by vm.history.collectAsState(emptyList())
             val dark = config.theme == 2 || config.theme == 0 && isSystemInDarkTheme()
             val colors = if (dark) darkColorScheme(
                 primary = Color(0xFF79DFBE), onPrimary = Color(0xFF00382C),
@@ -57,15 +62,22 @@ class MainActivity : ComponentActivity() {
                 surface = Color.White
             )
             MaterialTheme(colorScheme = colors) {
-                var page by rememberSaveable { mutableIntStateOf(0) }
+                val nav = rememberNavController()
+                val pages = listOf("Beranda", "API", "Aturan", "Log", "Setelan")
+                val entry by nav.currentBackStackEntryAsState()
+                val page = entry?.destination?.route ?: pages.first()
                 var editing by remember { mutableStateOf<Rule?>(null) }
                 var deleting by remember { mutableStateOf<Rule?>(null) }
                 Scaffold(
                     bottomBar = {
                         NavigationBar(containerColor = colors.surface) {
-                            listOf("Aturan", "Riwayat", "Setelan").forEachIndexed { index, label ->
-                                NavigationBarItem(page == index, { page = index }, {
-                                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.DateRange,
+                            pages.forEachIndexed { index, label ->
+                                NavigationBarItem(page == label, { nav.navigate(label) {
+                                    popUpTo(pages.first()) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                } }, {
+                                    Icon(listOf(Icons.Default.Home, Icons.Default.Build, Icons.AutoMirrored.Filled.List, Icons.Default.DateRange,
                                         Icons.Default.Settings)[index], null)
                                 }, label = { Text(label) }, colors = NavigationBarItemDefaults.colors(
                                     indicatorColor = colors.primaryContainer,
@@ -74,7 +86,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     floatingActionButton = {
-                        if (page == 0) ExtendedFloatingActionButton(
+                        if (page == "Aturan") ExtendedFloatingActionButton(
                             text = { Text("Tambah aturan") },
                             icon = { Icon(Icons.Default.Add, null) },
                             onClick = { editing = Rule(keyword = "", reply = "") },
@@ -82,22 +94,24 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 ) { padding ->
-                    LazyColumn(Modifier.fillMaxSize().padding(padding),
+                    NavHost(nav, pages.first(), Modifier.padding(padding)) {
+                        pages.forEach { route -> composable(route) {
+                    LazyColumn(Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(18.dp, 16.dp, 18.dp, 100.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
-                            Text(listOf("WhatsApp Response", "Riwayat", "Setelan")[page],
+                            Text(if (route == "Beranda") "WA Bot Engine" else route,
                                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         }
-                        when (page) {
-                            0 -> {
+                        when (route) {
+                            "Beranda" -> {
                                 item {
                                     Surface(shape = RoundedCornerShape(24.dp), color = colors.primaryContainer) {
                                         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(if (config.active && granted) "Balasan aktif" else "Balasan nonaktif",
                                                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                                                Switch(config.active && granted, { lifecycleScope.launch { setActive(it) } },
+                                                Switch(config.active && granted, vm::activate,
                                                     enabled = granted)
                                             }
                                             Text("WhatsApp & Business · Pribadi dan grup")
@@ -111,6 +125,15 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                item { Panel {
+                                    Text("Ringkasan", fontWeight = FontWeight.Bold)
+                                    Text("Aturan aktif · ${rules.count { it.enabled }}")
+                                    Text("Diteruskan · ${history.count { it.sent }} dari ${history.size} terakhir")
+                                    OutlinedButton({ nav.navigate("Aturan") }) { Text("Kelola aturan") }
+                                } }
+                            }
+                            "API" -> item { Panel { Text("Belum ada profil API.") } }
+                            "Aturan" -> {
                                 item { Text("Aturan aktif  ${rules.count { it.enabled }} / ${rules.size}",
                                     style = MaterialTheme.typography.titleMedium) }
                                 if (rules.isEmpty()) item {
@@ -128,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                                 Text(rule.keyword, style = MaterialTheme.typography.titleLarge,
                                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
-                                            Switch(rule.enabled, { lifecycleScope.launch { db.save(rule.copy(enabled = it)) } })
+                                            Switch(rule.enabled, { vm.save(rule.copy(enabled = it)) })
                                         }
                                         Text(rule.reply, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                         Row {
@@ -138,7 +161,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            1 -> {
+                            "Log" -> {
                                 item { Text("200 percobaan terakhir. Status menunjukkan penyerahan balasan ke WhatsApp.") }
                                 if (history.isEmpty()) item { Panel { Text("Belum ada balasan.") } }
                                 items(history, key = { it.fingerprint }) {
@@ -156,17 +179,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                        } }
+                    }
                 }
                 editing?.let { rule ->
                     Editor(rule, { editing = null }) {
-                        lifecycleScope.launch { db.save(it) }
+                        vm.save(it)
                         editing = null
                     }
                 }
                 deleting?.let { rule ->
                     AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Hapus aturan?") },
                         text = { Text(rule.keyword) }, confirmButton = {
-                            TextButton({ lifecycleScope.launch { db.delete(rule) }; deleting = null }) { Text("Hapus") }
+                            TextButton({ vm.delete(rule); deleting = null }) { Text("Hapus") }
                         }, dismissButton = { TextButton({ deleting = null }) { Text("Batal") } })
                 }
             }
