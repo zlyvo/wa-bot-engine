@@ -122,7 +122,12 @@ class ReplyService : NotificationListenerService() {
         dao.record(History(item.key, item.chat, item.input.pkg == BUSINESS, rule.keyword, now, false))
         suspend fun dispatch(text: String): Boolean {
             currentCoroutineContext().ensureActive()
-            if (!Live.connected.value || !options.first().active) return false
+            if (!Live.connected.value || !options.first().active ||
+                (draft != null && vault.read(rule.api) != draft) || dao.rules().first().none { it == rule }) {
+                log("CANCELLED", rule)
+                return false
+            }
+            currentCoroutineContext().ensureActive()
             val result = sender.send(text)
             log(result.name, rule, System.currentTimeMillis() - now)
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)

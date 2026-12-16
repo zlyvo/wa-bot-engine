@@ -55,6 +55,7 @@ class RequestFactory(private val localTest: Boolean = false) {
         pairs(p.query).forEach { (key, value) -> url.addQueryParameter(key, vars.render(value)) }
 
         val req = Request.Builder()
+        require(p.keyName.isBlank() || "{{" !in p.keyName)
         fun header(name: String, value: String) {
             require(name.lowercase() !in setOf("host","content-length","transfer-encoding","connection","proxy-authorization"))
             req.header(name, value)
@@ -121,7 +122,7 @@ class HttpEngine @Inject constructor() {
                                 if (body.contentLength() > MAX_BYTES || body.source().request(MAX_BYTES + 1))
                                     throw IOException("limit")
                                 val bytes = body.bytes()
-                                val raw = bytes.toString(body.contentType()?.charset() ?: Charsets.UTF_8)
+                                val raw = draft.redact(bytes.toString(body.contentType()?.charset() ?: Charsets.UTF_8))
                                 val tree = runCatching { Json.parseToJsonElement(raw) }.getOrNull()
                                 val safe = it.headers.names().joinToString("\n") { key ->
                                     val value = if (key.lowercase() in setOf("content-type","content-length","date","cache-control","server"))
@@ -129,7 +130,7 @@ class HttpEngine @Inject constructor() {
                                     "$key: $value"
                                 }
                                 Fetch(it.code, (System.nanoTime() - start) / 1_000_000,
-                                    body.contentType()?.toString() ?: "–", bytes.size.toLong(), safe, raw, tree)
+                                    body.contentType()?.toString() ?: "–", bytes.size.toLong(), draft.redact(safe), raw, tree)
                             }
                             cont.resume(result)
                         } catch (e: Exception) { cont.resumeWithException(e) }
@@ -137,4 +138,16 @@ class HttpEngine @Inject constructor() {
                 })
             }
         }
+}
+
+// Keep reflected authentication material out of previews and outgoing text.
+internal fun Draft.redact(text: String): String {
+    val values = when (profile.auth) {
+        Auth.NONE -> emptyList()
+        Auth.CUSTOM -> pairs(secret).map { it.second }
+        Auth.BASIC -> listOf(secret, secret.substringAfter(':'),
+            Credentials.basic(secret.substringBefore(':'), secret.substringAfter(':')).removePrefix("Basic "))
+        else -> listOf(secret)
+    }
+    return values.filter { it.isNotBlank() }.fold(text) { output, token -> output.replace(token, "••••") }
 }

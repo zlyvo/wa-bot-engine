@@ -71,7 +71,7 @@ interface ReplyDao {
     @Query("SELECT * FROM History ORDER BY time DESC LIMIT 200")
     fun history(): Flow<List<History>>
 
-    @Query("SELECT MAX(time) FROM History WHERE chat=:chat AND sent=1")
+    @Query("SELECT MAX(time) FROM History WHERE chat=:chat")
     suspend fun lastSent(chat: String): Long?
 
     @Query("SELECT EXISTS(SELECT 1 FROM History WHERE fingerprint=:key)")

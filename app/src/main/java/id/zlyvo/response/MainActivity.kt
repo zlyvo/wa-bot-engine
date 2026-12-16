@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                 val pages = listOf("Beranda", "API", "Aturan", "Log", "Setelan")
                 val entry by nav.currentBackStackEntryAsState()
                 val page = entry?.destination?.route ?: pages.first()
+                var erase by remember { mutableStateOf(false) }
                 var editing by remember { mutableStateOf<Rule?>(null) }
                 var deleting by remember { mutableStateOf<Rule?>(null) }
                 Scaffold(
@@ -205,6 +206,8 @@ class MainActivity : ComponentActivity() {
                                 val power = getSystemService(android.os.PowerManager::class.java)
                                 Panel {
                                     Toggle("Bot aktif", config.active, vm::activate)
+                                    Text("Matikan bot untuk membatalkan antrean dan permintaan otomatis. Fetch manual terpisah.")
+                                    TextButton({ erase = true }) { Text("Hapus semua data lokal", color = colors.error) }
                                     Text(if (power.isIgnoringBatteryOptimizations(packageName)) "Baterai tanpa batasan" else "Optimasi baterai aktif")
                                     fun update(o: Options) { lifecycleScope.launch { applyLimits(o) } }
                                     Toggle("WhatsApp", config.regular) { update(config.copy(regular = it)) }
@@ -223,6 +226,13 @@ class MainActivity : ComponentActivity() {
                         } }
                     }
                 }
+                if (erase) AlertDialog(onDismissRequest = { erase = false },
+                    title = { Text("Hapus semua data?") },
+                    text = { Text("Profil, kredensial, aturan, setelan dan riwayat akan dihapus permanen. Aplikasi akan ditutup.") },
+                    confirmButton = { TextButton({
+                        getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+                    }) { Text("Hapus permanen") } },
+                    dismissButton = { TextButton({ erase = false }) { Text("Batal") } })
                 api.draft?.let { ApiEditor(api, it) }
                 editing?.let { rule ->
                     RuleEditor(rule, names, { editing = null }) {

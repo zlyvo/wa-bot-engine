@@ -61,4 +61,36 @@ class ApiTest {
             assertTrue(runActions(actions,input,".ai",f,{ out.add(it) },{ out.add("error") }))
         assertEquals(listOf("Start","error","Ani OK"),out)
     }
+
+    @Test fun authAndTemplatesAreSeparated() {
+        val original = Draft(Profile(name = "Test", base = "https://example.org", auth = Auth.CUSTOM),
+            "X-Key=sample-key\nX-Secret=sample-secret")
+        assertEquals("•••• ••••", original.redact("sample-key sample-secret"))
+        val req = RequestFactory().create(original, vars)
+        assertEquals("sample-key", req.header("X-Key"))
+        assertEquals("A&B", vars.render("{{args.0}}"))
+        assertEquals("", vars.render("{{phone}}"))
+    }
+
+    @Test fun errorHttpAndOversize() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(403).setBody("denied"))
+            server.enqueue(MockResponse().setBody("a".repeat(1_048_577)))
+            val draft = Draft(Profile(base = server.url("/").toString()))
+            val client = HttpEngine()
+            assertFalse(client.fetch(draft, vars, RequestFactory(true)).ok)
+            val error = runCatching { client.fetch(draft, vars, RequestFactory(true)) }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun doNotSendLaterActionOnError() = runBlocking {
+        val out = mutableListOf<String>()
+        val ok = runActions(listOf(Action(value = "$.missing"), Action(Source.STATIC_TEXT, "bad")),
+            input, ".ai", Fetch(200, 10, "", 0, "", "", JsonObject(emptyMap())), { out.add(it) }, {})
+        assertFalse(ok)
+        assertTrue(out.isEmpty())
+    }
 }

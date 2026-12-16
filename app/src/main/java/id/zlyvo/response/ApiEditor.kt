@@ -126,7 +126,7 @@ private fun RequestFields(d: Draft, change: (Draft) -> Unit) {
         HorizontalDivider()
         Text("Parameter", style = MaterialTheme.typography.titleLarge)
         Text("Satu nama=nilai per baris. Masukkan kunci rahasia melalui autentikasi. Contoh q={{args}}")
-        Field("Header", p.headers, true) { update(p.copy(headers = it)) }
+        Field("Header", p.headers, true, secret = true) { update(p.copy(headers = it)) }
         Field("Query", p.query, true) { update(p.copy(query = it)) }
         Field("Path · id={{args.0}} untuk /{id}", p.paths, true) { update(p.copy(paths = it)) }
         if (p.method != "GET") {

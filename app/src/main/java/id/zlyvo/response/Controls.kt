@@ -44,8 +44,9 @@ fun Pick(label: String, value: String, choices: List<String>, set: (Int) -> Unit
 @Composable
 fun RuleEditor(rule: Rule, profiles: Map<String, String>, dismiss: () -> Unit, save: (Rule) -> Unit) {
     var r by remember(rule) { mutableStateOf(rule) }
+    var consent by remember(r.api, r.mode) { mutableStateOf(false) }
     val regexOk = r.mode != Trigger.REGEX || runCatching { com.google.re2j.Pattern.compile(r.keyword) }.isSuccess
-    val valid = regexOk && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
+    val valid = regexOk && (r.api.isBlank() || consent) && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
         (r.personal || r.groups) && (if (r.api.isBlank()) r.reply.isNotBlank() else r.api in profiles)
     AlertDialog(onDismissRequest = dismiss, title = { Text(if (r.id == 0L) "Aturan baru" else "Edit aturan") },
         text = {
@@ -63,7 +64,7 @@ fun RuleEditor(rule: Rule, profiles: Map<String, String>, dismiss: () -> Unit, s
                     r = r.copy(api = choices.keys.elementAt(it))
                 }
                 if (r.api.isBlank()) Field("Balasan", r.reply, true) { r = r.copy(reply = it) }
-                else Text("Data sesuai template diteruskan ke API ini. Pastikan peserta menyetujuinya.")
+                else Toggle("Saya menyetujui pengiriman data pesan sesuai template ke API ini.", consent) { consent = it }
                 Toggle("Pribadi", r.personal) { r = r.copy(personal = it) }
                 Toggle("Grup", r.groups) { r = r.copy(groups = it) }
                 Field("Izinkan nama / nomor, pisah koma", r.allow) { r = r.copy(allow = it) }
