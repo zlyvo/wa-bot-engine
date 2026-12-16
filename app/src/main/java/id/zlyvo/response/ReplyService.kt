@@ -38,6 +38,8 @@ class ChatQueue<T>(scope: CoroutineScope, limit: Int, process: suspend (T) -> Un
 @AndroidEntryPoint
 class ReplyService : NotificationListenerService() {
     @Inject lateinit var dao: ReplyDao
+    @Inject lateinit var vault: Vault
+    @Inject lateinit var http: HttpEngine
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val parser by lazy { NotificationAdapter(this) }
     @Volatile private var incoming: Channel<StatusBarNotification>? = null
@@ -106,7 +108,10 @@ class ReplyService : NotificationListenerService() {
     }
 
     private suspend fun handle(item: Envelope, config: Options) {
-        val rule = selectRule(item.input, dao.rules().first()) ?: return
+        val rules = dao.rules().first()
+        val rule = rules.firstOrNull { it.accepts(item.input) &&
+            (it.api.isBlank() || vault.read(it.api)?.profile?.enabled == true) } ?: return
+        val draft = if (rule.api.isBlank()) null else vault.read(rule.api)?.takeIf { it.profile.enabled } ?: return
         val now = System.currentTimeMillis()
         if (!isFresh(item.input.timestamp, now)) return log("EXPIRED", rule)
         val sender = item.sender ?: return log("NO_REPLY", rule)
@@ -123,7 +128,34 @@ class ReplyService : NotificationListenerService() {
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)
             return result == Dispatch.DISPATCHED
         }
-        dispatch(rule.reply)
+        if (draft == null) {
+            dispatch(rule.reply)
+            return
+        }
+        val p = draft.profile
+        val command = rule.keyword
+        suspend fun errorReply() {
+            if (p.error.isNotBlank()) dispatch(p.error)
+        }
+        suspend fun actions(result: Fetch?) =
+            runActions(p.actions, item.input, command, result, ::dispatch) {
+                log("MAPPING_ERROR", rule)
+                errorReply()
+            }
+        if (!actions(null)) return
+        if (!options.first().active || vault.read(p.id) != draft ||
+            dao.rules().first().none { it == rule }) return log("CANCELLED", rule)
+        log("FETCHING_API", rule)
+        val result = try {
+            http.fetch(draft, Variables(item.input, command))
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+        if (result != null) log("HTTP " + result.code, rule, result.ms)
+        if (result?.ok == true) actions(result)
+        else {
+            log("API_ERROR", rule, System.currentTimeMillis() - now)
+            errorReply()
+        }
     }
 
     override fun onDestroy() {
