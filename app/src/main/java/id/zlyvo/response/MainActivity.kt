@@ -38,6 +38,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var granted by mutableStateOf(false)
     private val vm by viewModels<BotViewModel>()
+    private val api by viewModels<ApiViewModel>()
 
     override fun onResume() {
         super.onResume()
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val config by vm.settings.collectAsState(Options())
+            val profiles by api.profiles.collectAsState()
+            val names = profiles.associate { it.id to it.name }
             val rules by vm.rules.collectAsState(emptyList())
             val history by vm.history.collectAsState(emptyList())
             val events by vm.events.collectAsState(emptyList())
@@ -134,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                 item { Panel {
                                     Text("Ringkasan", fontWeight = FontWeight.Bold)
                                     Text("Aturan aktif · ${rules.count { it.enabled }}")
+                                    Text("API aktif · ${profiles.count { it.enabled }}")
                                     val stats = totals.associate { it.status to it.total }
                                     Text("Dalam ${config.days} hari terakhir")
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -148,7 +152,7 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton({ nav.navigate("Aturan") }) { Text("Kelola aturan") }
                                 } }
                             }
-                            "API" -> item { Panel { Text("Belum ada profil API.") } }
+                            "API" -> apiList(profiles, api, rules) { editing = it }
                             "Aturan" -> {
                                 item { Text("Aturan aktif  ${rules.count { it.enabled }} / ${rules.size}",
                                     style = MaterialTheme.typography.titleMedium) }
@@ -162,14 +166,14 @@ class MainActivity : ComponentActivity() {
                                     Panel {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(rule.mode.label,
+                                                Text("${rule.mode.label} · ${rule.keyword} · P${rule.priority}",
                                                     style = MaterialTheme.typography.labelSmall, color = colors.primary)
                                                 Text(rule.name.ifBlank { rule.keyword }, style = MaterialTheme.typography.titleLarge,
                                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                             Switch(rule.enabled, { vm.save(rule.copy(enabled = it)) })
                                         }
-                                        Text(rule.reply, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                        Text(if (rule.api.isEmpty()) rule.reply else "API · " + (names[rule.api] ?: "Tidak tersedia"), maxLines = 4, overflow = TextOverflow.Ellipsis)
                                         Row {
                                             TextButton({ editing = rule }) { Text("Edit") }
                                             TextButton({ deleting = rule }) { Text("Hapus", color = colors.error) }
@@ -181,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                 item { Field("Cari status, perintah, tanggal atau API", filter) { filter = it } }
                                 val display = events.map { event ->
                                     val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(event.time))
-                                    "$time · ${event.status}  ${event.command} " +
+                                    "$time · ${event.status}  ${event.command} ${names[event.api].orEmpty()} " +
                                         (if (event.duration > 0) " · ${event.duration} ms" else "")
                                 }.filter { it.contains(filter, true) }
                                 if (display.isEmpty()) item { Panel { Text("Tidak ada aktivitas yang cocok.") } }
@@ -219,8 +223,9 @@ class MainActivity : ComponentActivity() {
                         } }
                     }
                 }
+                api.draft?.let { ApiEditor(api, it) }
                 editing?.let { rule ->
-                    RuleEditor(rule, emptyMap(), { editing = null }) {
+                    RuleEditor(rule, names, { editing = null }) {
                         vm.save(it)
                         editing = null
                     }
@@ -237,7 +242,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content)
