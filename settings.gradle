@@ -1,0 +1,5 @@
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'WhatsAppResponse'
+include ':app'
