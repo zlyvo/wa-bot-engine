@@ -1,6 +1,8 @@
 package id.zlyvo.response
 
 import android.content.Context
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.*
@@ -13,6 +15,16 @@ data class Rule(
     val keyword: String,
     val reply: String,
     val exact: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val name: String = "",
+    @ColumnInfo(defaultValue = "''") val trigger: String = "",
+    @ColumnInfo(defaultValue = "''") val api: String = "",
+    @ColumnInfo(defaultValue = "''") val allow: String = "",
+    @ColumnInfo(defaultValue = "''") val deny: String = "",
+    @ColumnInfo(defaultValue = "0") val priority: Int = 0,
+    @ColumnInfo(defaultValue = "0") val cooldown: Int = 0,
+    @ColumnInfo(defaultValue = "1") val groups: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val personal: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val sensitive: Boolean = false,
     val enabled: Boolean = true
 )
 
@@ -26,9 +38,31 @@ data class History(
     val sent: Boolean
 )
 
+@Entity
+data class Event(
+    @PrimaryKey val id: String,
+    val time: Long,
+    val status: String,
+    val command: String = "",
+    val api: String = "",
+    val duration: Long = 0
+)
+
 @Dao
 interface ReplyDao {
-    @Query("SELECT * FROM Rule ORDER BY id")
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun add(event: Event): Long
+
+    @Query("SELECT * FROM Event ORDER BY time DESC, rowid DESC LIMIT 500")
+    fun events(): Flow<List<Event>>
+
+    @Query("SELECT status, COUNT(*) AS total FROM Event GROUP BY status")
+    fun counts(): Flow<List<Count>>
+
+    @Query("DELETE FROM Event WHERE time < :before")
+    suspend fun clean(before: Long)
+
+    @Query("SELECT * FROM Rule ORDER BY priority DESC, id")
     fun rules(): Flow<List<Rule>>
 
     @Upsert suspend fun save(rule: Rule)
@@ -43,13 +77,34 @@ interface ReplyDao {
     @Query("SELECT EXISTS(SELECT 1 FROM History WHERE fingerprint=:key)")
     suspend fun seen(key: String): Boolean
 
+    @Query("UPDATE History SET sent=1 WHERE fingerprint=:key")
+    suspend fun markSent(key: String)
+
     @Insert suspend fun record(item: History)
 
     @Query("DELETE FROM History WHERE time < :before")
     suspend fun prune(before: Long)
 }
 
-@Database(entities = [Rule::class, History::class], version = 1, exportSchema = false)
+data class Count(val status: String, val total: Int)
+
+val upgrade = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `name` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `trigger` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `api` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `allow` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `deny` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `priority` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `cooldown` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `groups` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `personal` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE Rule ADD COLUMN `sensitive` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE Event (id TEXT NOT NULL PRIMARY KEY, time INTEGER NOT NULL, status TEXT NOT NULL, command TEXT NOT NULL, api TEXT NOT NULL, duration INTEGER NOT NULL)")
+    }
+}
+
+@Database(entities = [Rule::class, History::class, Event::class], version = 2, exportSchema = false)
 abstract class ReplyDatabase : RoomDatabase() {
     abstract fun dao(): ReplyDao
 
@@ -59,7 +114,7 @@ abstract class ReplyDatabase : RoomDatabase() {
         @Synchronized fun open(context: Context): ReplyDao {
             val database = instance ?: Room.databaseBuilder(
                 context.applicationContext, ReplyDatabase::class.java, "response.db"
-            ).build().also { instance = it }
+            ).addMigrations(upgrade).build().also { instance = it }
             return database.dao()
         }
     }
@@ -70,12 +125,27 @@ private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
 
-data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0)
+data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7)
 
 val Context.options get() = store.data.map {
-    Options(it[running] ?: false, it[delaySeconds] ?: 30, it[themeChoice] ?: 0)
+    Options(it[running] ?: false, it[delaySeconds] ?: 30, it[themeChoice] ?: 0,
+        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7)
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
 suspend fun Context.setDelay(value: Int) { store.edit { it[delaySeconds] = value } }
 suspend fun Context.saveTheme(value: Int) { store.edit { it[themeChoice] = value } }
+
+private val regularKey = booleanPreferencesKey("regular")
+private val businessKey = booleanPreferencesKey("business")
+private val parallelKey = intPreferencesKey("parallel")
+private val daysKey = intPreferencesKey("days")
+
+suspend fun Context.applyLimits(o: Options) {
+    store.edit {
+        it[regularKey] = o.regular
+        it[businessKey] = o.business
+        it[parallelKey] = o.parallel
+        it[daysKey] = o.days
+    }
+}

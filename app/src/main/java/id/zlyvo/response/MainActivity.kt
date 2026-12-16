@@ -51,6 +51,11 @@ class MainActivity : ComponentActivity() {
             val config by vm.settings.collectAsState(Options())
             val rules by vm.rules.collectAsState(emptyList())
             val history by vm.history.collectAsState(emptyList())
+            val events by vm.events.collectAsState(emptyList())
+            val totals by vm.counts.collectAsState(emptyList())
+            val connected by Live.connected.collectAsState()
+            val queued by Live.queued.collectAsState()
+            var filter by rememberSaveable { mutableStateOf("") }
             val dark = config.theme == 2 || config.theme == 0 && isSystemInDarkTheme()
             val colors = if (dark) darkColorScheme(
                 primary = Color(0xFF79DFBE), onPrimary = Color(0xFF00382C),
@@ -114,7 +119,8 @@ class MainActivity : ComponentActivity() {
                                                 Switch(config.active && granted, vm::activate,
                                                     enabled = granted)
                                             }
-                                            Text("WhatsApp & Business · Pribadi dan grup")
+                                            Text(if (connected) "Listener terhubung · $queued antre" else "Listener belum terhubung")
+                                            Text("Aksesibilitas tidak digunakan untuk teks")
                                             if (!granted) {
                                                 Spacer(Modifier.height(12.dp))
                                                 Text("Android memberi akses ke semua notifikasi. Aplikasi ini hanya memproses WhatsApp dan WhatsApp Business di HP ini.")
@@ -128,7 +134,17 @@ class MainActivity : ComponentActivity() {
                                 item { Panel {
                                     Text("Ringkasan", fontWeight = FontWeight.Bold)
                                     Text("Aturan aktif · ${rules.count { it.enabled }}")
-                                    Text("Diteruskan · ${history.count { it.sent }} dari ${history.size} terakhir")
+                                    val stats = totals.associate { it.status to it.total }
+                                    Text("Dalam ${config.days} hari terakhir")
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        listOf("Masuk" to "INCOMING", "Cocok" to "MATCH", "Diteruskan" to "DISPATCHED", "Gagal" to "API_ERROR").forEach { (title, key) ->
+                                            Column {
+                                                Text((stats[key] ?: 0).toString(), style = MaterialTheme.typography.headlineMedium, color = colors.primary)
+                                                Text(title, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                    events.firstOrNull()?.let { Text("Terbaru · ${it.status}  ${it.command}") }
                                     OutlinedButton({ nav.navigate("Aturan") }) { Text("Kelola aturan") }
                                 } }
                             }
@@ -146,9 +162,9 @@ class MainActivity : ComponentActivity() {
                                     Panel {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(if (rule.exact) "PERSIS" else "MENGANDUNG",
+                                                Text(rule.mode.label,
                                                     style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                                                Text(rule.keyword, style = MaterialTheme.typography.titleLarge,
+                                                Text(rule.name.ifBlank { rule.keyword }, style = MaterialTheme.typography.titleLarge,
                                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                             Switch(rule.enabled, { vm.save(rule.copy(enabled = it)) })
@@ -162,7 +178,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             "Log" -> {
-                                item { Text("200 percobaan terakhir. Status menunjukkan penyerahan balasan ke WhatsApp.") }
+                                item { Field("Cari status, perintah, tanggal atau API", filter) { filter = it } }
+                                val display = events.map { event ->
+                                    val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(event.time))
+                                    "$time · ${event.status}  ${event.command} " +
+                                        (if (event.duration > 0) " · ${event.duration} ms" else "")
+                                }.filter { it.contains(filter, true) }
+                                if (display.isEmpty()) item { Panel { Text("Tidak ada aktivitas yang cocok.") } }
+                                items(display) { line -> Panel { Text(line) } }
+                                item { Text("Riwayat balasan · status diteruskan tidak menjamin penerimaan.") }
                                 if (history.isEmpty()) item { Panel { Text("Belum ada balasan.") } }
                                 items(history, key = { it.fingerprint }) {
                                     Panel {
@@ -174,6 +198,19 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             else -> item {
+                                val power = getSystemService(android.os.PowerManager::class.java)
+                                Panel {
+                                    Toggle("Bot aktif", config.active, vm::activate)
+                                    Text(if (power.isIgnoringBatteryOptimizations(packageName)) "Baterai tanpa batasan" else "Optimasi baterai aktif")
+                                    fun update(o: Options) { lifecycleScope.launch { applyLimits(o) } }
+                                    Toggle("WhatsApp", config.regular) { update(config.copy(regular = it)) }
+                                    Toggle("WhatsApp Business", config.business) { update(config.copy(business = it)) }
+                                    Pick("Paralel", config.parallel.toString(), (1..5).map { it.toString() }) { update(config.copy(parallel = it + 1)) }
+                                    val days = listOf(1, 3, 7, 14, 30)
+                                    Pick("Retensi log", "${config.days} hari", days.map { "$it hari" }) { update(config.copy(days = days[it])) }
+                                    TextButton({ startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("Akses notifikasi") }
+                                }
+                                Spacer(Modifier.height(12.dp))
                                 Preferences(config, { lifecycleScope.launch { setDelay(it) } },
                                     { lifecycleScope.launch { saveTheme(it) } })
                             }
@@ -183,7 +220,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 editing?.let { rule ->
-                    Editor(rule, { editing = null }) {
+                    RuleEditor(rule, emptyMap(), { editing = null }) {
                         vm.save(it)
                         editing = null
                     }
@@ -227,29 +264,7 @@ private fun Preferences(config: Options, save: (Int) -> Unit, choose: (Int) -> U
             }
         }
         HorizontalDivider()
-        Text("Aturan diperiksa dari atas ke bawah tanpa membedakan huruf besar dan kecil. Hanya aturan pertama yang cocok yang dipakai.")
+        Text("Prioritas tinggi diperiksa dahulu. Hanya aturan pertama yang cocok yang dipakai.")
     }
 }
 
-@Composable
-private fun Editor(rule: Rule, dismiss: () -> Unit, save: (Rule) -> Unit) {
-    var keyword by rememberSaveable { mutableStateOf(rule.keyword) }
-    var reply by rememberSaveable { mutableStateOf(rule.reply) }
-    var exact by rememberSaveable { mutableStateOf(rule.exact) }
-    AlertDialog(onDismissRequest = dismiss,
-        title = { Text(if (rule.id == 0L) "Tambah aturan" else "Edit aturan") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(keyword, { keyword = it }, label = { Text("Kata kunci") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(!exact, { exact = false }, { Text("Mengandung") })
-                    FilterChip(exact, { exact = true }, { Text("Persis") })
-                }
-                OutlinedTextField(reply, { reply = it }, label = { Text("Balasan") }, minLines = 3, maxLines = 6)
-            }
-        },
-        confirmButton = {
-            TextButton({ save(rule.copy(keyword = keyword.trim(), reply = reply.trim(), exact = exact)) },
-                enabled = keyword.isNotBlank() && reply.isNotBlank()) { Text("Simpan") }
-        }, dismissButton = { TextButton(dismiss) { Text("Batal") } })
-}
