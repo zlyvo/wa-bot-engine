@@ -94,14 +94,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    floatingActionButton = {
-                        if (page == "Aturan") ExtendedFloatingActionButton(
-                            text = { Text("Tambah aturan") },
-                            icon = { Icon(Icons.Default.Add, null) },
-                            onClick = { editing = Rule(keyword = "", reply = "") },
-                            containerColor = colors.primary, contentColor = colors.onPrimary
-                        )
-                    }
                 ) { padding ->
                     NavHost(nav, pages.first(), Modifier.padding(padding)) {
                         pages.forEach { route -> composable(route) {
@@ -155,6 +147,11 @@ class MainActivity : ComponentActivity() {
                             }
                             "API" -> apiList(profiles, api, rules) { editing = it }
                             "Aturan" -> {
+                                item {
+                                    Button({ editing = Rule(keyword = "", reply = "") }, Modifier.fillMaxWidth()) {
+                                        Text("Tambah aturan")
+                                    }
+                                }
                                 item { Text("Aturan aktif  ${rules.count { it.enabled }} / ${rules.size}",
                                     style = MaterialTheme.typography.titleMedium) }
                                 if (rules.isEmpty()) item {

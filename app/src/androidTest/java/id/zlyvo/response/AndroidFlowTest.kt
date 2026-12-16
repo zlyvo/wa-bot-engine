@@ -25,8 +25,11 @@ class AndroidFlowTest {
         ui.onNodeWithText("Balasan").performClick()
         ui.onNodeWithText("JSON Path").assertExists()
         ui.onNodeWithText("Tutup").performClick()
-        ui.onNodeWithText("Aturan").performClick()
-        ui.onNodeWithText("Tambah aturan").assertExists()
+        ui.waitUntil(6000) { ui.onAllNodesWithText("Tutup").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("Aturan").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        ui.waitUntil(6000) { ui.onAllNodesWithText("Tambah aturan").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Tambah aturan").performClick()
+        ui.onNodeWithText("Nama aturan").assertExists()
     }
 
     @Test fun keystoreRoundTrip() {
