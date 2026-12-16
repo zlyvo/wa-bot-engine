@@ -1,38 +1,33 @@
-# WA Bot Engine
+# WA Bot Engine 3.0
 
-Bot teks native Android 8+ untuk WhatsApp dan WhatsApp Business. Tidak memerlukan root, QR, server penghubung atau Android Studio. Aplikasi independen ini tidak berafiliasi dengan WhatsApp.
+Android 8+ • Kotlin • Compose. Local rules, catalog commands and assisted sharing for WhatsApp and WhatsApp Business. Independent project. No QR pairing, root or modified client.
 
-## Instalasi
+## Install
 
-Masuk GitHub dan buka [Actions](https://github.com/zlyvo/whatsapp-response/actions/workflows/android.yml). Pilih run sukses pada main, unduh artifact debug dan ekstrak APK. Pasang hanya dari sumber tepercaya. Jika kunci debug berubah, Android dapat meminta uninstall yang menghapus data. Migrasi data memerlukan tanda tangan yang sama.
+Sign in to GitHub, open [Android APK](https://github.com/zlyvo/whatsapp-response/actions/workflows/android.yml) and download **WA-Bot-Engine-v3.0-debug** from a successful run on main. Extract the ZIP. The APK is for testing. Debug signatures may differ across builds. Record your rules first because uninstalling an older build deletes its local data.
 
-Aktifkan notifikasi WhatsApp dengan isi pesan dan aksi balas. Buka Dashboard, beri akses notifikasi dan buat aturan sebelum mengaktifkan bot. Android memberi listener akses luas. Bot hanya memproses dua paket WhatsApp. Gunakan izin dan API sesuai persetujuan peserta chat dan ketentuan layanan.
+## Setup
 
-## Pengembangan
+1. Choose **Settings → Language → Bahasa Indonesia** for Indonesian. English is the default. The interface uses Space Grotesk and Stack Sans Notch (OFL notices in the assets), following [Notify](https://github.com/zlyvo/notify).
+2. Get your own API key from the provider's website. Open **Settings → Add API key**, paste the key and save. The shared credential is encrypted with Android Keystore. Do not enter it in the query, command, or captions.
+3. Choose **API → Browse endpoints**. Search for a service, or filter by category. The app ships with a snapshot of the public collection. Refresh retrieves the current catalog without sending your key. An active listing does not guarantee account access. Some require premium access.
+4. For example, choose **Deepseek Reasoning**. The query is prefilled as `q={{args}}`. Change the command and example in **Test** to `.ai` and `.ai Hello`. Tap **Fetch API** to send a real request that can consume quota. Choose the response field and save. Use **Link command** on the saved profile and set the prefix to `.ai` as well. The sample command alone does not create a rule.
+5. Configure private chats, groups, filters, priority and cooldown. Confirm consent. Enable notification access, notification previews in WhatsApp and auto reply on Home. Test from another phone. Text uses the notification reply action. DISPATCHED means the Android action ran, without proof of delivery.
+6. Older custom API profiles must be re-linked by selecting a valid endpoint and reviewing parameters. Existing local replies remain usable with the same installation signature.
 
-JDK 17, SDK dan build tools 35, Gradle Wrapper. Jalankan `bash gradlew testDebugUnitTest lintDebug assembleDebug`. Hasil berada di `app/build/outputs/apk/debug/app-debug.apk`. Push ke main, PR dan pemicu manual menjalankan CI. Lihat [arsitektur](ARCHITECTURE.md) dan [rencana](DEVELOPMENT_PLAN.md).
+## Media
 
-## Membuat bot teks
+Select an endpoint, run Fetch, select a JSON field containing an HTTPS file URL and choose **Replies → Type**. Use IMAGE, VIDEO, AUDIO, DOCUMENT or AUTO_DETECT. For a Base64 JSON field choose BASE64 with its JSON path. For a binary endpoint use RAW_BINARY. For an API that returns a URL as plain text use PLAIN_TEXT. Captions and filenames accept template variables such as `{{response.data.title}}`. The extension is derived from file content. Multiple reply actions execute in order.
 
-1. Buka **API → Profil API baru**. Isi nama dan Base URL HTTPS. Host harus tetap. Pisahkan endpoint dan query. Contoh format untuk layanan milikmu adalah `https://api.example.org` dengan endpoint `/api/chat`. Alamat ini hanya ilustrasi.
-2. Untuk POST pilih JSON dan isi `{"prompt":"{{args}}","user":"{{sender}}"}`. Untuk GET masukkan query seperti `q={{args}}`. Parameter path `id={{args.0}}` mengisi `/produk/{id}`. Header, query, path, form, multipart teks dan autentikasi CUSTOM memakai satu pasangan nama=nilai per baris. BASIC memakai pengguna:kata_sandi.
-3. Masukkan token hanya lewat Autentikasi. Profil dan rahasia disimpan secara terpisah dan dienkripsi dengan Android Keystore. Salinan profil dinonaktifkan dan tidak menyalin kolom autentikasi. Hindari kredensial dalam URL, body atau header biasa.
-4. Di **Uji API**, masukkan perintah `.ai` dan pesan contoh `.ai Halo`. **Fetch API** mengirim permintaan nyata yang mungkin berbayar atau mengubah data. Jangan gunakan pesan pribadi saat menguji. Respons mentah dapat berisi informasi sensitif. Header nonstandar disamarkan. Tes tidak mengirim WhatsApp.
-5. Untuk respons `{"data":{"answer":"Halo!"}}`, buka data dan pilih answer. Tab **Balasan** akan berisi `$.data.answer`. Pilihan mendukung array seperti `$.data.items[0].url`. Gunakan TEMPLATE untuk `Halo {{sender}}, {{response.data.answer}}`, STATIC_TEXT untuk teks biasa dan PLAIN_TEXT untuk respons mentah. Maksimal 10 tindakan, 4096 karakter per teks. Pilih aksi awal, urutan, jeda dan perilaku jika gagal. Tindakan awal selalu berjalan sebelum Fetch.
-6. Simpan, lalu tekan **Hubungkan perintah** pada profil. Pilih Awalan dan isi `.ai`. Atur chat, daftar kontak, prioritas dan jeda. Aturan yang mengirim data ke API memerlukan persetujuan. **Aturan → Tambah aturan** juga mendukung balasan lokal tanpa jaringan.
-7. Aktifkan bot pada Beranda. Kirim dari HP lain dan lihat Log. INCOMING menandai pesan baru, MATCH adalah aturan terpilih, HTTP menunjukkan kode respons. DISPATCHED berarti tindakan Android dijalankan. Tidak ada bukti bahwa penerima menerima balasan. NO_REPLY berarti tidak ada tindakan balas. Matikan bot untuk membatalkan antrean otomatis. Fetch manual punya tombol pembatalan sendiri.
+When a matching WhatsApp message arrives, the file is downloaded into the app cache. Open **Home → Ready to share → Open WhatsApp**. Check the recipient in WhatsApp and confirm sending. Media is never silently sent via Accessibility. Voice notes and stickers fall back to ordinary audio and images. Sharing opens the appropriate WhatsApp package, and the app cannot confirm delivery. Text remains automatic.
 
-## Batas dan privasi
+## Privacy and limits
 
-- Prioritas terbesar dahulu, kemudian urutan pembuatan. Regex memakai RE2. Blokir mengalahkan izin. Nama tampilan tidak unik. Nomor hanya tersedia jika diberikan WhatsApp. Variabel nomor dan grup yang tidak tersedia menjadi kosong.
-- Listener memerlukan notifikasi baru dan izin Android. Ringkasan dan pesan lama dilewati. Pesan pada obrolan terbuka atau dibisukan dapat tidak muncul. Fallback notifikasi lama memiliki informasi grup dan identitas terbatas.
-- Templating hanya mengisi nilai, termasuk segmen path pada base URL. URL harus HTTPS tanpa query tertanam. Permintaan tidak mengikuti redirect. Timeout 1–120 detik. Respons maksimum 1 MiB. Hindari API yang mengembalikan kredensial dalam respons.
-- Antrean berupa 1–5 jalur FIFO. Maksimum 30 pemicu per menit per layanan. Jeda per chat berlaku mulai percobaan dan bisa diganti tiap aturan. Pembatalan tidak bisa menarik kembali permintaan yang sudah diterima API. Mesin tidak memutar ulang pekerjaan setelah proses mati.
-- Log lokal mencatat waktu, nama aturan, status dan hash untuk deduplikasi. Pembersihan terjadi saat ada aktivitas listener. Pesan dan respons tidak diarsipkan. Hindari nama aturan berisi informasi pribadi. Setelan menyediakan penghapusan semua data.
-- Versi ini berfokus pada MVP teks. Media, PTT, stiker, Accessibility dan transfer konfigurasi belum tersedia. Belum ada pengujian penerimaan di WhatsApp asli. Gunakan layanan yang diizinkan dan hormati privasi penerima.
+- The only REST provider is Neoxr. Only configured GET paths from the catalog are allowed. The provider address is absent from the configuration UI but discoverable in a compiled client. Only matching rules forward configured data. Filtering by display name is not identity verification. Phone numbers may be unavailable.
+- Direct HTTPS media URLs may point at public CDNs. They use an independent client with no API authentication or redirects. Unsupported signatures, non-public destinations, oversized files and expired links may fail. Limits are 1 MiB for text/JSON including Base64, 1–64 MiB per file, and 20 pending items. Cache cleanup removes files over an hour old on startup or subsequent downloads. Pending items are in memory and do not survive process death.
+- A notification may be suppressed or lack a reply action. Missing notifications cannot trigger a rule. Turning off auto reply cancels automatic work. Manual Fetch has its own cancel button. No automatic retries of ambiguous sends. Logs contain metadata, not raw chats or credentials. Delete app data permanently from Settings.
+- Use only authorized content and obtain participants' consent. Test group routing, captions, locked screen, dual WhatsApp packages, long forms and media sharing on a physical device.
 
-## Uji perangkat
+## Build
 
-CI menjalankan tes JVM termasuk MockWebServer, Android Lint, dan job emulator Android 13 dengan notifikasi sintetis, Compose dan Keystore. Untuk menjalankan tes instrumentasi sendiri gunakan `bash gradlew connectedDebugAndroidTest` pada emulator kosong.
-
-Di perangkat asli uji chat pribadi dan grup di kedua paket, pesan bersamaan, notifikasi diperbarui, balasan sendiri, izin dicabut, HP terkunci, pemutusan jaringan, sakelar mati selama Fetch, serta membuka ulang setelah proses dihentikan. Pastikan hanya pesan yang disetujui diteruskan dan tidak ada balasan ganda.
+Use JDK 17 and Android SDK 35. Run `bash gradlew testDebugUnitTest lintDebug assembleDebug` and `bash gradlew connectedDebugAndroidTest` with an emulator. GitHub Actions runs both jobs. See [architecture](ARCHITECTURE.md) and [development plan](DEVELOPMENT_PLAN.md).

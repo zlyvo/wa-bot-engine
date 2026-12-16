@@ -9,9 +9,36 @@ import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
-class ApiViewModel @Inject constructor(private val vault: Vault, private val engine: HttpEngine) : ViewModel() {
+class ApiViewModel @Inject constructor(private val vault: Vault, private val engine: HttpEngine, val catalog: Catalog, val media: MediaQueue) : ViewModel() {
+    val hasKey = vault.configured
+    var browsing by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    init { performInitialLoad() }
+    private fun performInitialLoad() {
+        viewModelScope.launch(Dispatchers.IO) {
+            media.clean()
+            catalog.ensureLoaded()
+        }
+    }
+    fun refresh() = perform {
+        refreshing = true
+        try { catalog.refresh() } finally { refreshing = false }
+    }
+    fun key(value: String) = perform { vault.setKey(value); close() }
+    fun chooseEndpoint(e: Endpoint) {
+        val current = draft?.profile ?: Profile()
+        val next = e.configure(current)
+        val cmd = "." + e.path.substringAfterLast('/')
+        close()
+        draft = Draft(next)
+        command = cmd
+        sample = (cmd + " " + e.params.values.firstOrNull().orEmpty()).trim()
+        selected = 0
+        tab = 0
+        browsing = false
+    }
     var warning by mutableStateOf("")
-    val profiles = vault.profiles.catch { warning = "Profil tidak bisa dibuka. Periksa kunci perangkat." }
+    val profiles = vault.profiles.catch { warning = "STORAGE" }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var draft by mutableStateOf<Draft?>(null)
         private set
@@ -32,12 +59,13 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { warning = "Tidak dapat membuka atau menyimpan konfigurasi." }
+            catch (_: Exception) { warning = "STORAGE" }
         }
     }
 
     fun close() {
         cancel()
+        result?.binary?.delete()
         result = null
         draft = null
         sample = ""
@@ -50,7 +78,8 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         perform {
             val original = profile?.let { requireNotNull(vault.read(it.id)) } ?: Draft()
             draft = if (duplicate) Draft(original.profile.copy(id = UUID.randomUUID().toString(),
-                name = original.profile.name + " (salinan)", enabled = false)) else original
+                name = original.profile.name + " (2)", enabled = false)) else original
+            command = "." + original.profile.endpoint.substringAfterLast('/')
             tab = if (test) 1 else 0
             selected = 0
         }
@@ -60,6 +89,7 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         val previous = draft ?: return
         if (previous.copy(profile = previous.profile.copy(actions = next.profile.actions)) != next) {
             cancel()
+            result?.binary?.delete()
             result = null
         }
         warning = ""
@@ -80,8 +110,8 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         perform {
             try {
                 val sampleInput = input()
-                val issue = withContext(Dispatchers.Default) { validate(d, sampleInput, command) }
-                if (issue == null) { vault.save(d); close() } else warning = issue
+                val valid = withContext(Dispatchers.Default) { validate(d.profile, sampleInput, command) }
+                if (valid) { vault.save(d); close() } else warning = "INVALID"
             } finally { saving = false }
         }
     }
@@ -95,13 +125,14 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         val d = draft ?: return
         cancel()
         warning = ""
+        result?.binary?.delete()
         result = null
         fetching = true
         job = viewModelScope.launch {
             try {
                 result = engine.fetch(d, Variables(input(), command))
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { warning = failure(e) }
+            catch (e: Exception) { warning = when (e) { is MissingKey -> "KEY"; is InvalidEndpoint -> "INVALID"; else -> "NETWORK" } }
             finally { if (isActive) fetching = false }
         }
     }

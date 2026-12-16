@@ -125,11 +125,11 @@ private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
 
-data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7)
+data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false)
 
 val Context.options get() = store.data.map {
     Options(it[running] ?: false, it[delaySeconds] ?: 30, it[themeChoice] ?: 0,
-        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7)
+        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false)
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
@@ -139,6 +139,7 @@ suspend fun Context.saveTheme(value: Int) { store.edit { it[themeChoice] = value
 private val regularKey = booleanPreferencesKey("regular")
 private val businessKey = booleanPreferencesKey("business")
 private val parallelKey = intPreferencesKey("parallel")
+private val languageKey = booleanPreferencesKey("indonesian")
 private val daysKey = intPreferencesKey("days")
 
 suspend fun Context.applyLimits(o: Options) {
@@ -147,5 +148,6 @@ suspend fun Context.applyLimits(o: Options) {
         it[businessKey] = o.business
         it[parallelKey] = o.parallel
         it[daysKey] = o.days
+        it[languageKey] = o.indonesian
     }
 }

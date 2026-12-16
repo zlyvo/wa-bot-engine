@@ -20,6 +20,21 @@ private val android.content.Context.vault by preferencesDataStore("profiles")
 
 @Singleton
 class Vault @Inject constructor(app: Application) {
+    private val decoder = Json { ignoreUnknownKeys = true }
+    private val global = stringPreferencesKey("settings.apiKey")
+    val configured = app.vault.data.map { it[global] != null }
+    suspend fun setKey(value: String) = withContext(Dispatchers.IO) {
+        store.edit {
+            if (value.isBlank()) it.remove(global)
+            else it[global] = encrypt(global.name, value.trim())
+        }
+        Unit
+    }
+
+    suspend fun apiKey() = withContext(Dispatchers.IO) {
+        store.data.first()[global]?.let { decrypt(global.name, it) }.orEmpty()
+    }
+
     private val store = app.vault
     private val alias = "wabot-profiles-v1"
     private val key by lazy {
@@ -47,15 +62,15 @@ class Vault @Inject constructor(app: Application) {
 
     val profiles = store.data.map { prefs ->
         prefs.asMap().filterKeys { it.name.startsWith("profile.") }.map { (k, value) ->
-            Json.decodeFromString<Profile>(decrypt(k.name, value as String))
+            decoder.decodeFromString<Profile>(decrypt(k.name, value as String))
         }.sortedBy { it.name }
     }.flowOn(Dispatchers.IO)
 
     suspend fun read(id: String): Draft? = withContext(Dispatchers.IO) {
         val prefs = store.data.first()
         val profile = prefs[stringPreferencesKey("profile.$id")] ?: return@withContext null
-        val token = prefs[stringPreferencesKey("auth.$id")]
-        Draft(Json.decodeFromString(decrypt("profile.$id", profile)), token?.let { decrypt("auth.$id", it) }.orEmpty())
+        val parsed = decoder.decodeFromString<Profile>(decrypt("profile.$id", profile))
+        Draft(parsed)
     }
 
     suspend fun save(draft: Draft) = withContext(Dispatchers.IO) {
@@ -63,9 +78,7 @@ class Vault @Inject constructor(app: Application) {
         val id = p.id
         store.edit {
             it[stringPreferencesKey("profile.$id")] = encrypt("profile.$id", Json.encodeToString(p))
-            val credential = stringPreferencesKey("auth.$id")
-            if (p.auth == Auth.NONE) it.remove(credential)
-            else it[credential] = encrypt(credential.name, draft.secret)
+            it.remove(stringPreferencesKey("auth.$id"))
         }
         Unit
     }

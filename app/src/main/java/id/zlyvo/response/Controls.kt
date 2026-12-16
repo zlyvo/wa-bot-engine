@@ -42,43 +42,50 @@ fun Pick(label: String, value: String, choices: List<String>, set: (Int) -> Unit
 }
 
 @Composable
-fun RuleEditor(rule: Rule, profiles: Map<String, String>, dismiss: () -> Unit, save: (Rule) -> Unit) {
+fun Trigger.title() = tr(listOf("Exact","Starts with","Ends with","Contains","Regex","All messages")[ordinal], label)
+
+@Composable
+fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, save: (Rule) -> Unit) {
     var r by remember(rule) { mutableStateOf(rule) }
     var consent by remember(r.api, r.mode) { mutableStateOf(false) }
     val regexOk = r.mode != Trigger.REGEX || runCatching { com.google.re2j.Pattern.compile(r.keyword) }.isSuccess
     val valid = regexOk && (r.api.isBlank() || consent) && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
         (r.personal || r.groups) && (if (r.api.isBlank()) r.reply.isNotBlank() else r.api in profiles)
-    AlertDialog(onDismissRequest = dismiss, title = { Text(if (r.id == 0L) "Aturan baru" else "Edit aturan") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field("Nama aturan", r.name) { r = r.copy(name = it) }
-                Pick("Pemicu", r.mode.label, Trigger.entries.map { it.label }) {
-                    r = r.copy(trigger = Trigger.entries[it].name)
+    FullEditor(dismiss, tr("Rule","Aturan"), {
+        save(r.copy(keyword = if (r.mode == Trigger.ALL_MESSAGES) "*" else r.keyword.trim()))
+    }, valid) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Panel {
+                Field(tr("Rule name","Nama aturan"),r.name) { r=r.copy(name=it) }
+                Pick(tr("Trigger","Pemicu"),r.mode.title(), Trigger.entries.map { it.title() }) {
+                    r=r.copy(trigger=Trigger.entries[it].name)
                 }
-                if (r.mode == Trigger.ALL_MESSAGES) Text("Semua pesan yang lolos filter akan diproses.", color = MaterialTheme.colorScheme.error)
-                else Field("Pola atau perintah", r.keyword) { r = r.copy(keyword = it) }
-                if (!regexOk) Text("Regex RE2 tidak valid")
-                Toggle("Peka huruf besar", r.sensitive) { r = r.copy(sensitive = it) }
-                val choices = mapOf("" to "Teks lokal") + profiles
-                Pick("Balasan", choices[r.api] ?: "Profil hilang", choices.values.toList()) {
-                    r = r.copy(api = choices.keys.elementAt(it))
+                if (r.mode != Trigger.ALL_MESSAGES)
+                    Field(tr("Command or pattern","Perintah atau pola"),r.keyword) { r=r.copy(keyword=it) }
+                else Text(tr("Matches every allowed message","Semua pesan yang diizinkan akan diproses"), color=MaterialTheme.colorScheme.error)
+                if (!regexOk) Text(tr("Invalid RE2 pattern","Pola RE2 tidak valid"))
+                Toggle(tr("Case sensitive","Peka huruf besar"),r.sensitive) { r=r.copy(sensitive=it) }
+                val choices = mapOf("" to tr("Local text","Teks lokal")) + profiles
+                Pick(tr("Reply","Balasan"),choices[r.api] ?: "—",choices.values.toList()) {
+                    r=r.copy(api=choices.keys.elementAt(it))
                 }
-                if (r.api.isBlank()) Field("Balasan", r.reply, true) { r = r.copy(reply = it) }
-                else Toggle("Saya menyetujui pengiriman data pesan sesuai template ke API ini.", consent) { consent = it }
-                Toggle("Pribadi", r.personal) { r = r.copy(personal = it) }
-                Toggle("Grup", r.groups) { r = r.copy(groups = it) }
-                Field("Izinkan nama / nomor, pisah koma", r.allow) { r = r.copy(allow = it) }
-                Field("Blokir nama / nomor, pisah koma", r.deny) { r = r.copy(deny = it) }
-                Text("Nama bisa sama. Nomor hanya tersedia pada sebagian notifikasi.")
-                Field("Prioritas (tertinggi dulu)", r.priority.toString()) {
-                    r = r.copy(priority = it.toIntOrNull() ?: 0)
-                }
-                Field("Jeda detik (0 = bawaan)", r.cooldown.toString()) {
-                    r = r.copy(cooldown = (it.toIntOrNull() ?: 0).coerceIn(0,86400))
+                if (r.api.isEmpty()) Field(tr("Reply text","Teks balasan"),r.reply,true) { r=r.copy(reply=it) }
+                else Toggle(tr("I agree to send matching data to this API","Saya setuju mengirim data yang cocok ke API ini"), consent) { consent=it }
+            }
+            Panel {
+                Heading(tr("Audience","Penerima"))
+                Toggle(tr("Private chats","Chat pribadi"),r.personal) { r=r.copy(personal=it) }
+                Toggle(tr("Groups","Grup"),r.groups) { r=r.copy(groups=it) }
+                Field(tr("Allow names or numbers","Izinkan nama atau nomor"),r.allow,true) { r=r.copy(allow=it) }
+                Field(tr("Block names or numbers","Blokir nama atau nomor"),r.deny,true) { r=r.copy(deny=it) }
+                Hint(tr("Separate with commas. Names can overlap. Numbers may be unavailable.",
+                    "Pisahkan dengan koma. Nama bisa sama dan nomor tidak selalu tersedia."))
+                Field(tr("Priority","Prioritas"),r.priority.toString()) { r=r.copy(priority=it.toIntOrNull() ?: 0) }
+                Field(tr("Cooldown (seconds, 0 = default)","Jeda (detik, 0 = bawaan)"),r.cooldown.toString()) {
+                    r=r.copy(cooldown=(it.toIntOrNull() ?: 0).coerceIn(0,86400))
                 }
             }
-        }, confirmButton = {
-            TextButton({ save(r.copy(keyword = if (r.mode == Trigger.ALL_MESSAGES) "*" else r.keyword.trim())) },
-                enabled = valid) { Text("Simpan") }
-        }, dismissButton = { TextButton(dismiss) { Text("Batal") } })
+        }
+    }
 }

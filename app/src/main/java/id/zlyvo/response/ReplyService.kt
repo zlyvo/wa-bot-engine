@@ -39,6 +39,7 @@ class ChatQueue<T>(scope: CoroutineScope, limit: Int, process: suspend (T) -> Un
 class ReplyService : NotificationListenerService() {
     @Inject lateinit var dao: ReplyDao
     @Inject lateinit var vault: Vault
+    @Inject lateinit var media: MediaQueue
     @Inject lateinit var http: HttpEngine
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val parser by lazy { NotificationAdapter(this) }
@@ -110,11 +111,12 @@ class ReplyService : NotificationListenerService() {
     private suspend fun handle(item: Envelope, config: Options) {
         val rules = dao.rules().first()
         val rule = rules.firstOrNull { it.accepts(item.input) &&
-            (it.api.isBlank() || vault.read(it.api)?.profile?.enabled == true) } ?: return
+            (it.api.isBlank() || vault.read(it.api)?.profile?.let { p -> p.enabled && p.catalogBound } == true) } ?: return
         val draft = if (rule.api.isBlank()) null else vault.read(rule.api)?.takeIf { it.profile.enabled } ?: return
         val now = System.currentTimeMillis()
         if (!isFresh(item.input.timestamp, now)) return log("EXPIRED", rule)
-        val sender = item.sender ?: return log("NO_REPLY", rule)
+        val sender = item.sender
+        if (sender == null && draft?.profile?.actions?.any { it.kind != Kind.TEXT } != true) return log("NO_REPLY",rule)
         val settings = if (rule.cooldown == 0) config else config.copy(seconds = rule.cooldown)
         if (!mayReply(settings, dao.seen(item.key), dao.lastSent(item.chat), now) || !permit(now))
             return log("LIMIT", rule)
@@ -128,7 +130,7 @@ class ReplyService : NotificationListenerService() {
                 return false
             }
             currentCoroutineContext().ensureActive()
-            val result = sender.send(text)
+            val result = sender?.send(text) ?: Dispatch.NO_REPLY
             log(result.name, rule, System.currentTimeMillis() - now)
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)
             return result == Dispatch.DISPATCHED
@@ -143,9 +145,13 @@ class ReplyService : NotificationListenerService() {
             if (p.error.isNotBlank()) dispatch(p.error)
         }
         suspend fun actions(result: Fetch?) =
-            runActions(p.actions, item.input, command, result, ::dispatch) {
+            runActions(p.actions, item.input, command, result, ::dispatch, {
                 log("MAPPING_ERROR", rule)
                 errorReply()
+            }) { action, value, fetch, vars ->
+                log("DOWNLOADING_MEDIA", rule)
+                media.stage(action, value, fetch, item.input, vars, p.timeout)
+                log("READY_TO_SHARE", rule)
             }
         if (!actions(null)) return
         if (!options.first().active || vault.read(p.id) != draft ||
@@ -156,7 +162,7 @@ class ReplyService : NotificationListenerService() {
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
         if (result != null) log("HTTP " + result.code, rule, result.ms)
-        if (result?.ok == true) actions(result)
+        if (result?.ok == true) try { actions(result) } finally { result.binary?.delete() }
         else {
             log("API_ERROR", rule, System.currentTimeMillis() - now)
             errorReply()

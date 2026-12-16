@@ -4,9 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.util.UUID
 
-enum class Auth { NONE, BEARER, HEADER, QUERY, BASIC, CUSTOM }
-enum class Body { JSON, TEXT, FORM, MULTIPART }
-enum class Source { JSON_PATH, PLAIN_TEXT, STATIC_TEXT, TEMPLATE }
+enum class Kind { TEXT, IMAGE, VIDEO, AUDIO, DOCUMENT, AUTO_DETECT, VOICE_NOTE, STICKER }
+enum class Source { JSON_PATH, PLAIN_TEXT, STATIC_TEXT, TEMPLATE, RAW_BINARY, BASE64 }
 
 @Serializable
 data class Action(
@@ -14,6 +13,10 @@ data class Action(
     val value: String = "$",
     val before: Boolean = false,
     val delayMs: Long = 0,
+    val kind: Kind = Kind.TEXT,
+    val caption: String = "",
+    val filename: String = "",
+    val maxMb: Int = 20,
     val continueOnError: Boolean = false
 )
 
@@ -25,21 +28,12 @@ data class Profile(
     val enabled: Boolean = true,
     val base: String = "",
     val endpoint: String = "",
-    val method: String = "GET",
-    val headers: String = "",
     val query: String = "",
-    val paths: String = "",
-    val auth: Auth = Auth.NONE,
-    val keyName: String = "",
-    val format: Body = Body.JSON,
-    val body: String = "",
     val timeout: Int = 30,
     val error: String = "",
-    val actions: List<Action> = listOf(Action())
-) {
-    val hasBody get() = method != "GET" && (method != "DELETE" || body.isNotEmpty())
-    val prettyHost get() = base.substringBefore('?').substringBefore('#').substringBefore("{{")
-}
+    val actions: List<Action> = listOf(Action()),
+    val catalogBound: Boolean = false
+)
 
 data class Draft(val profile: Profile = Profile(), val secret: String = "")
 

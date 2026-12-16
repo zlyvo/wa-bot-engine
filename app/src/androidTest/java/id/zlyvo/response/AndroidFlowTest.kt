@@ -17,25 +17,58 @@ import org.junit.runner.RunWith
 class AndroidFlowTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun click(label: String) {
+        ui.waitUntil(10000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+    }
+
     @Test fun navigateAndEdit() {
-        ui.onNodeWithText("API").performClick()
-        ui.waitUntil(6000) { ui.onAllNodesWithText("+  Profil API baru").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("+  Profil API baru").performClick()
-        ui.onNodeWithText("Nama API").performTextInput("Contoh")
-        ui.onNodeWithText("Balasan").performClick()
+        click("API")
+        click("Browse endpoints")
+        ui.onNodeWithText("Search endpoints").performTextInput("deepseek")
+        click("Deepseek Reasoning")
+        click("Replies")
         ui.onNodeWithText("JSON Path").assertExists()
-        ui.onNodeWithText("Tutup").performClick()
-        ui.waitUntil(6000) { ui.onAllNodesWithText("Tutup").fetchSemanticsNodes().isEmpty() }
-        ui.onNodeWithText("Aturan").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        ui.waitUntil(6000) { ui.onAllNodesWithText("Tambah aturan").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Tambah aturan").performClick()
-        ui.onNodeWithText("Nama aturan").assertExists()
+        click("Close")
+        click("Rules")
+        click("Add rule")
+        ui.onNodeWithText("Rule name").assertExists()
+        ui.onNodeWithText("Priority").performScrollTo().assertIsDisplayed()
+        click("Close")
+        click("Settings")
+        click("Language · English  ▾")
+        click("Bahasa Indonesia")
+        ui.waitUntil(8000) { ui.onAllNodesWithText("Beranda").fetchSemanticsNodes().isNotEmpty() }
+        click("Bahasa · Bahasa Indonesia  ▾")
+        click("English")
+    }
+
+    @Test fun prepareAndShareFile() {
+        val ctx = ui.activity.application
+        val queue = MediaQueue(ctx)
+        val action = Action(source=Source.BASE64, kind=Kind.DOCUMENT, filename="Invoice")
+        val input = Incoming("test","Recipient")
+        runBlocking {
+            queue.stage(action,java.util.Base64.getEncoder().encodeToString("%PDF-1.4".toByteArray()),
+                Fetch(200,1,"",0,"","",null),input,Variables(input,"test"),10)
+        }
+        val item = queue.pending.value.single()
+        assertEquals("Invoice.pdf",item.file.name)
+        val uri=androidx.core.content.FileProvider.getUriForFile(ctx,ctx.packageName+".files",item.file)
+        assertEquals("content",uri.scheme)
+        assertEquals("%PDF-1.4",ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use {it.readText()})
+        queue.discard(item,true)
+        assertFalse(item.file.exists())
     }
 
     @Test fun keystoreRoundTrip() {
         val vault = Vault(ui.activity.application)
-        val draft = Draft(Profile(name = "Local", base = "https://example.org", auth = Auth.BEARER), "sample")
+        val draft = Draft(Profile(name = "Local", base = SERVICE))
         runBlocking {
+            vault.setKey("sample")
+            assertEquals("sample", vault.apiKey())
+            vault.setKey("")
+            assertTrue(vault.apiKey().isEmpty())
             vault.save(draft)
             assertEquals(draft, vault.read(draft.profile.id))
             vault.delete(draft.profile.id)
