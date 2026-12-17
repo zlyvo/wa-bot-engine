@@ -23,7 +23,7 @@ fun FeedbackSheet(kind: Feedback, title: String, detail: String, dismiss: () -> 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=24.dp,end=24.dp,bottom=24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val color = when(kind) {
-                Feedback.SUCCESS -> Lime
+                Feedback.SUCCESS -> palette.tertiary
                 Feedback.SENDING -> Color(0xFF99D9FF)
                 else -> Color(0xFFFFD671)
             }

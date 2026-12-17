@@ -1,4 +1,4 @@
-# WA Bot Engine 4.3
+# WA Bot Engine 4.4
 
 NotificationAdapter memfilter paket dan notifikasi ringkasan. ReplyService mencatat sidik pesan di Room, mengurutkan antrean per percakapan, lalu memeriksa aturan, izin pengguna, prioritas, dan jeda. Perubahan status layanan membatalkan antrean. PendingIntent hanya berada di memori.
 
@@ -11,3 +11,5 @@ Vault mengenkripsi satu konfigurasi DataStore dengan AES-GCM dan Android Keystor
 Compose memakai Material 3 dan Navigation. ApiViewModel menangani pengeditan dan uji koneksi. Indikator layanan mengikuti akses notifikasi, koneksi listener, pilihan paket, dan antrean.
 
 Memori opsional menggunakan identitas stabil dari notifikasi, profil Android, paket, jenis chat, dan endpoint. Hanya permintaan AI dengan dispatch berhasil yang masuk riwayat terenkripsi di Vault. Chat Completions menerima messages dan Responses menerima input dengan urutan peran user dan assistant.
+
+Penghapusan log berlangsung dalam satu transaksi Room. Tabel ReplyGuard menyimpan hash pesan selama jendela deduplikasi dan waktu balasan terakhir per hash percakapan untuk jeda maksimum satu hari. Catatan kedaluwarsa dibersihkan saat notifikasi diproses atau log dihapus kembali. Preferensi warna terpisah dari konfigurasi layanan supaya perubahan warna tidak membatalkan permintaan AI.

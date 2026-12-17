@@ -50,10 +50,45 @@ data class Event(
     val duration: Long = 0
 )
 
+// Only hashed identifiers and timestamps survive a log reset.
+@Entity
+data class ReplyGuard(@PrimaryKey val id: String, val time: Long)
+
 @Dao
 interface ReplyDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(event: Event): Long
+
+    @Query("SELECT EXISTS(SELECT 1 FROM ReplyGuard WHERE id = :id)")
+    suspend fun guarded(id: String): Boolean
+
+    @Transaction
+    suspend fun acceptIncoming(event: Event): Boolean = !guarded(event.id) && add(event) != -1L
+
+    @Query("INSERT OR REPLACE INTO ReplyGuard SELECT id, time FROM Event WHERE status = 'INCOMING' AND time >= :since")
+    suspend fun preserveRecent(since: Long)
+
+    @Query("INSERT OR REPLACE INTO ReplyGuard SELECT 'chat:' || chat, MAX(time) FROM History WHERE time >= :since GROUP BY chat")
+    suspend fun preserveCooldown(since: Long)
+
+    @Query("DELETE FROM ReplyGuard WHERE time < :cutoff OR (id NOT LIKE 'chat:%' AND time < :recent)")
+    suspend fun expireGuards(cutoff: Long, recent: Long)
+
+    @Query("DELETE FROM Event")
+    suspend fun deleteEvents()
+
+    @Query("DELETE FROM History")
+    suspend fun deleteHistory()
+
+    @Transaction
+    suspend fun clearLogs(now: Long) {
+        // Notifications can be 30s ahead of the device clock and stay fresh for 120s.
+        expireGuards(now - 86_400_000L, now - 150_000L)
+        preserveRecent(now - 150_000L)
+        preserveCooldown(now - 86_400_000L)
+        deleteEvents()
+        deleteHistory()
+    }
 
     @Query("SELECT * FROM Event ORDER BY time DESC, rowid DESC LIMIT 500")
     fun events(): Flow<List<Event>>
@@ -74,7 +109,7 @@ interface ReplyDao {
     @Query("SELECT * FROM History ORDER BY time DESC LIMIT 200")
     fun history(): Flow<List<History>>
 
-    @Query("SELECT MAX(time) FROM History WHERE chat=:chat")
+    @Query("SELECT MAX(time) FROM (SELECT time FROM History WHERE chat=:chat UNION ALL SELECT time FROM ReplyGuard WHERE id = 'chat:' || :chat)")
     suspend fun lastSent(chat: String): Long?
 
     @Query("SELECT EXISTS(SELECT 1 FROM History WHERE fingerprint=:key)")
@@ -121,7 +156,13 @@ val migrateChat = object : Migration(3, 4) {
     }
 }
 
-@Database(entities = [Rule::class, History::class, Event::class], version = 4, exportSchema = false)
+val migrateGuards = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE ReplyGuard (id TEXT NOT NULL PRIMARY KEY, time INTEGER NOT NULL)")
+    }
+}
+
+@Database(entities = [Rule::class, History::class, Event::class, ReplyGuard::class], version = 5, exportSchema = false)
 abstract class ReplyDatabase : RoomDatabase() {
     abstract fun dao(): ReplyDao
 
@@ -131,7 +172,7 @@ abstract class ReplyDatabase : RoomDatabase() {
         @Synchronized fun open(context: Context): ReplyDao {
             val database = instance ?: Room.databaseBuilder(
                 context.applicationContext, ReplyDatabase::class.java, "response.db"
-            ).addMigrations(upgrade, migrateConsent, migrateChat).build().also { instance = it }
+            ).addMigrations(upgrade, migrateConsent, migrateChat, migrateGuards).build().also { instance = it }
             return database.dao()
         }
     }
@@ -179,3 +220,7 @@ suspend fun Context.clearLegacyExclusions() {
 suspend fun Context.setMemory(enabled: Boolean) {
     store.edit { it[memoryKey] = enabled }
 }
+
+private val accentKey = stringPreferencesKey("accent")
+val Context.accentName get() = store.data.map { it[accentKey] }
+suspend fun Context.saveAccent(name: String) { store.edit { it[accentKey] = name } }

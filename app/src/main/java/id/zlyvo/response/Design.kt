@@ -18,25 +18,22 @@ import android.view.WindowManager
 val LocalId = compositionLocalOf { false }
 @Composable fun tr(en: String, id: String) = if (LocalId.current) id else en
 
-private val body = FontFamily(
-    Font(R.font.space_grotesk_regular), Font(R.font.space_grotesk_medium, FontWeight.Medium),
-    Font(R.font.space_grotesk_semibold, FontWeight.SemiBold), Font(R.font.space_grotesk_bold, FontWeight.Bold))
-private val titles = FontFamily(
-    Font(R.font.stack_sans_notch_regular), Font(R.font.stack_sans_notch_medium, FontWeight.Medium),
-    Font(R.font.stack_sans_notch_semibold, FontWeight.SemiBold), Font(R.font.stack_sans_notch_bold, FontWeight.Bold))
+private val jakarta = FontFamily(
+    Font(R.font.jakarta_regular), Font(R.font.jakarta_medium, FontWeight.Medium),
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold), Font(R.font.jakarta_bold, FontWeight.Bold))
 
 private val type = Typography().let {
-    it.copy(headlineMedium = it.headlineMedium.copy(fontFamily = titles, fontSize = 31.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold),
-        headlineSmall = it.headlineSmall.copy(fontFamily = titles, fontWeight = FontWeight.Bold),
-        titleLarge = it.titleLarge.copy(fontFamily = titles, fontWeight = FontWeight.Bold),
-        titleMedium = it.titleMedium.copy(fontFamily = titles, fontWeight = FontWeight.SemiBold),
-        bodyLarge = it.bodyLarge.copy(fontFamily = body), bodyMedium = it.bodyMedium.copy(fontFamily = body),
-        bodySmall = it.bodySmall.copy(fontFamily = body), labelLarge = it.labelLarge.copy(fontFamily = titles),
-        labelMedium = it.labelMedium.copy(fontFamily = titles), labelSmall = it.labelSmall.copy(fontFamily = titles))
+    it.copy(headlineMedium = it.headlineMedium.copy(fontFamily = jakarta, fontSize = 31.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold),
+        headlineSmall = it.headlineSmall.copy(fontFamily = jakarta, fontWeight = FontWeight.Bold),
+        titleLarge = it.titleLarge.copy(fontFamily = jakarta, fontWeight = FontWeight.Bold),
+        titleMedium = it.titleMedium.copy(fontFamily = jakarta, fontWeight = FontWeight.SemiBold),
+        bodyLarge = it.bodyLarge.copy(fontFamily = jakarta), bodyMedium = it.bodyMedium.copy(fontFamily = jakarta),
+        bodySmall = it.bodySmall.copy(fontFamily = jakarta), labelLarge = it.labelLarge.copy(fontFamily = jakarta),
+        labelMedium = it.labelMedium.copy(fontFamily = jakarta), labelSmall = it.labelSmall.copy(fontFamily = jakarta))
 }
 
 @Composable
-fun AppTheme(o: Options, content: @Composable () -> Unit) {
+fun AppTheme(o: Options, accent: Accent, content: @Composable () -> Unit) {
     val dark = o.theme == 2 || o.theme == 0 && isSystemInDarkTheme()
     val view = LocalView.current
     SideEffect {
@@ -53,6 +50,7 @@ fun AppTheme(o: Options, content: @Composable () -> Unit) {
     val line = if (dark) Color(0xFF343437) else Color(0xFFE5E5E2)
     val subtle = if (dark) Color(0xFFBBBBBE) else Color(0xFF606064)
     val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        tertiary = accent.color, onTertiary = Coal,
         primary = ink, onPrimary = bg, primaryContainer = line, onPrimaryContainer = ink,
         secondaryContainer = line, onSecondaryContainer = ink, secondary = ink, onSecondary = bg,
         background = bg, onBackground = ink, surface = paper, onSurface = ink,

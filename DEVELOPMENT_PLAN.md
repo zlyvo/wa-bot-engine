@@ -1,4 +1,4 @@
-# Rencana rilis 4.3
+# Rencana rilis 4.4
 
 1. Pertahankan aturan lokal, filter, antrean, pilihan bahasa, dan ekspor. Putuskan tautan API lama serta bersihkan kredensial dan cache lama.
 2. Gunakan satu koneksi OpenAI-compatible. Batasi input konfigurasi pada endpoint HTTPS, API key, model, effort, dan instruksi sistem opsional. Terima hanya teks.

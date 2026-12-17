@@ -1,12 +1,14 @@
-# WA Bot Engine 4.3
+# WA Bot Engine 4.4
 
 Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari satu layanan kompatibel OpenAI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
 
 Di beranda, ketuk + untuk membuat aturan. Ketuk angka statistik untuk memfilter log. Setelah menguji koneksi, simpan konfigurasi langsung dari panel hasil.
 
+Di Settings → Appearance, pilih satu dari delapan warna aksen. Bagian About memuat versi dan tautan resmi pembuat. Logs → Clear logs menghapus seluruh aktivitas, riwayat balasan, dan statistik setelah konfirmasi. Aturan, pengaturan, dan memori AI tetap tersimpan.
+
 ## Instalasi
 
-Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.3, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
+Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.4, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
 
 1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
 2. Untuk balasan tetap, pilih Rules → Add rule → Local text. Untuk AI, buka API → Configure API.

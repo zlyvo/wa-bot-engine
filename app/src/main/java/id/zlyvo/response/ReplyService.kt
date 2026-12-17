@@ -74,10 +74,12 @@ class ReplyService : NotificationListenerService() {
                             for (item in batch) {
                                 val now = System.currentTimeMillis()
                                 if (!isFresh(item.input.timestamp, now)) continue
-                                if (dao.add(Event(item.key, now, "INCOMING")) == -1L) continue
+                                if (!dao.acceptIncoming(Event(item.key, now, "INCOMING"))) continue
                                 if (!queue.submit(item.memoryId ?: item.chat, item)) log("QUEUE_FULL")
                             }
-                            val before = System.currentTimeMillis() - config.days * 86_400_000L
+                            val time = System.currentTimeMillis()
+                            dao.expireGuards(time - 86_400_000L, time - 150_000L)
+                            val before = time - config.days * 86_400_000L
                             dao.clean(before)
                             dao.prune(before)
                         }

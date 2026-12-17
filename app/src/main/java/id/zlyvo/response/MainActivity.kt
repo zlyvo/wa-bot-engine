@@ -1,6 +1,9 @@
 package id.zlyvo.response
 
 import android.content.Intent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,12 +76,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val config by vm.settings.collectAsState(Options())
-            AppTheme(config) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Screens(config) } }
+            val selected by remember { accentName }.collectAsState(null)
+            val accent = Accent.entries.firstOrNull { it.name == selected } ?: Accent.LIME
+            AppTheme(config, accent) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Screens(config, accent) } }
         }
     }
 
     @Composable
-    private fun Screens(o: Options) {
+    private fun Screens(o: Options, accent: Accent) {
         val nav = rememberNavController()
         val tabs = listOf(tr("Home","Beranda"),"API",tr("Rules","Aturan"),tr("Logs","Log"),tr("Settings","Setelan"))
         val entry by nav.currentBackStackEntryAsState()
@@ -95,6 +100,8 @@ class MainActivity : ComponentActivity() {
         var filter by rememberSaveable { mutableStateOf("") }
         var editor by remember { mutableStateOf<Rule?>(null) }
         var deleting by remember { mutableStateOf<Rule?>(null) }
+        var clearLogs by remember { mutableStateOf(false) }
+        var clearFailed by remember { mutableStateOf(false) }
         var erase by remember { mutableStateOf(false) }
         fun go(i: Int) = nav.navigate(i.toString()) {
             popUpTo("0") { saveState = true }
@@ -128,7 +135,15 @@ class MainActivity : ComponentActivity() {
             bottomBar = {
                 if (!keyboard) TabBar(tabs, current, ::go)
         }) { inset ->
-            NavHost(nav,"0",Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset)) {
+            NavHost(nav,"0",Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset),
+                enterTransition = {
+                    val forward = targetState.destination.route.orEmpty() > initialState.destination.route.orEmpty()
+                    slideInHorizontally(tween(300)) { if (forward) it else -it }
+                },
+                exitTransition = {
+                    val forward = targetState.destination.route.orEmpty() > initialState.destination.route.orEmpty()
+                    slideOutHorizontally(tween(300)) { if (forward) -it else it }
+                }) {
                 tabs.indices.forEach { i ->
                     composable(i.toString()) {
                         LazyColumn(Modifier.fillMaxSize().testTag("page$i"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -140,6 +155,11 @@ class MainActivity : ComponentActivity() {
                                             .background(Coal).padding(8.dp), tint = Color.White)
                                     Text(if (i == 0) "WA Bot Engine" else tabs[i], Modifier.weight(1f),
                                         style = if (i == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                                    if (i == 3 && (events.isNotEmpty() || history.isNotEmpty())) {
+                                        TextButton({ clearLogs = true }) {
+                                            Text(tr("Clear logs","Hapus log"),color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
                                     if (i == 0) IconButton({ editor = Rule(keyword="", reply="") },
                                         colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                         Icon(Icons.Default.Add, tr("Quick rule","Aturan baru"))
@@ -148,7 +168,6 @@ class MainActivity : ComponentActivity() {
                             }
                             when (i) {
                                 0 -> {
-                                    item { Courier() }
                                     item { ServicePanel(o, granted, connected, queued, vm::activate, ::permissions) { go(4) } }
                                     item {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,7 +194,7 @@ class MainActivity : ComponentActivity() {
                                         Surface(color = Coal, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
                                             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                    Box(Modifier.size(42.dp).background(Lime, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
+                                                    Box(Modifier.size(42.dp).background(accent.color, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
                                                         Glyph(R.drawable.line_api,24,Coal)
                                                     }
                                                     Text(chat?.model?.takeIf { it.isNotBlank() } ?: tr("AI connection","Koneksi AI"),
@@ -185,7 +204,7 @@ class MainActivity : ComponentActivity() {
                                                     tr("Connect an OpenAI-compatible API for text replies.", "Gunakan API kompatibel OpenAI untuk balasan teks."),
                                                     color = Color(0xFFDCDCDD),style=MaterialTheme.typography.bodyMedium)
                                                 Button({ api.edit(chat ?: ChatConfig()) }, Modifier.fillMaxWidth().heightIn(min=48.dp),
-                                                    colors=ButtonDefaults.buttonColors(containerColor=Lime,contentColor=Coal)) {
+                                                    colors=ButtonDefaults.buttonColors(containerColor=accent.color,contentColor=Coal)) {
                                                     Text(tr("Configure API","Atur API"),Modifier.weight(1f))
                                                     Glyph(R.drawable.line_next)
                                                 }
@@ -224,6 +243,7 @@ class MainActivity : ComponentActivity() {
                                     } }
                                 }
                                 3 -> {
+                                    if (clearFailed) item { Hint(tr("Could not clear logs. Try again.","Log gagal dihapus. Coba lagi.")) }
                                     item { Field(tr("Search status, date, rule or API","Cari status, tanggal, aturan atau API"),filter) { filter=it } }
                                     val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.getDefault())
                                     val lines = events.map {
@@ -257,6 +277,7 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Language","Bahasa"),langs[if(o.indonesian) 1 else 0],langs) { limits(o.copy(indonesian=it==1)) }
                                         val themes = listOf(tr("System","Sistem"),tr("Light","Terang"),tr("Dark","Gelap"))
                                         Pick(tr("Theme","Tema"),themes[o.theme],themes) { lifecycleScope.launch { saveTheme(it) } }
+                                        AccentPicker(accent) { lifecycleScope.launch { saveAccent(it.name) } }
                                     } }
                                 item { Panel {
                                     Toggle(tr("AI conversation memory","Memori percakapan AI"), o.memory, vm::memory)
@@ -304,8 +325,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 4.3")
                                     } }
+                                item { AboutPanel() }
                                 }
                             }
                         }
@@ -316,6 +337,19 @@ class MainActivity : ComponentActivity() {
         api.draft?.let { ApiEditor(api,it) }
         editor?.let { RuleEditor(it,names,{ editor=null }) { vm.save(it); editor=null } }
         deleting?.let { r -> Confirm(tr("Delete this rule?","Hapus aturan ini?"),{ deleting=null }) { vm.delete(r); deleting=null } }
+        if (clearLogs) FeedbackSheet(Feedback.DELETE, tr("Clear all logs?", "Hapus semua log?"),
+            tr("This clears all events, reply history and activity counts, including filtered results. Rules and AI memory stay intact.",
+                "Semua log, riwayat balasan, dan statistik dihapus, termasuk yang tidak tampil karena filter. Aturan dan memori AI tetap tersimpan."),
+            { clearLogs = false }, tr("Delete","Hapus")) {
+            clearLogs = false
+            lifecycleScope.launch {
+                try {
+                    vm.db.clearLogs(System.currentTimeMillis())
+                    filter = ""
+                    clearFailed = false
+                } catch (_: android.database.SQLException) { clearFailed = true }
+            }
+        }
         if (erase) Confirm(tr("Permanently erase all app data?","Hapus permanen semua data aplikasi?"), { erase=false }) {
             getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
         }

@@ -76,6 +76,42 @@ class AndroidFlowTest {
         click("Close")
     }
 
+    @Test fun accentAndAbout() {
+        click("Settings")
+        val page = ui.onNodeWithTag("page4")
+        page.performScrollToNode(hasContentDescription("Sky blue"))
+        ui.onNodeWithContentDescription("Sky blue").performScrollTo().performClick()
+        ui.waitUntil(5000) { runBlocking { ui.activity.accentName.first() == "SKY" } }
+        ui.onNodeWithContentDescription("Sky blue").assertIsSelected()
+        ui.onNodeWithContentDescription("Lime").performClick()
+        page.performScrollToNode(hasText("About"))
+        ui.onNodeWithText("Version " + BuildConfig.VERSION_NAME).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("neoxr.eu").performScrollTo().assertHasClickAction()
+    }
+
+    @Test fun clearingLogsKeepsCooldownAndDeduplication() {
+        val db = ReplyDatabase.open(ui.activity)
+        val now = System.currentTimeMillis()
+        val event = Event("test-"+now,now,"INCOMING")
+        runBlocking {
+            assertTrue(db.acceptIncoming(event))
+            db.record(History(event.id,"testchat",false,"test",now,true))
+        }
+        click("Logs")
+        click("Clear logs")
+        click("Cancel")
+        assertTrue(runBlocking { db.history().first().isNotEmpty() })
+        click("Clear logs")
+        click("Delete")
+        ui.waitUntil(5000) { runBlocking { db.events().first().isEmpty() } }
+        runBlocking {
+            assertTrue(db.history().first().isEmpty())
+            assertTrue(db.counts().first().isEmpty())
+            assertEquals(now, db.lastSent("testchat"))
+            assertFalse(db.acceptIncoming(event))
+        }
+    }
+
     @Test fun consentSurvivesEditing() {
         val db = ReplyDatabase.open(ui.activity)
         val vault = Vault(ui.activity.application)

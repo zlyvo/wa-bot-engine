@@ -11,7 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-val Lime = Color(0xFFB8F45B)
 val Coal = Color(0xFF19191B)
 
 @Composable
@@ -34,17 +33,25 @@ fun TabBar(tabs: List<String>, current: String, select: (Int) -> Unit) {
         R.drawable.line_logs, R.drawable.line_settings)
     Column {
         HorizontalDivider(color = palette.outlineVariant)
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 5.dp)) {
-            tabs.forEachIndexed { index, label ->
-                val active = current == index.toString()
-                Column(Modifier.weight(1f).selectable(active, role = Role.Tab) { select(index) }
-                    .padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(36.dp).background(if (active) palette.primary else Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Glyph(icons[index], 19, if (active) palette.onPrimary else palette.onSurfaceVariant)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val slot = maxWidth / tabs.size
+            val position by animateDpAsState(slot * (current.toInt() + .5f) - 15.dp, tween(300),label = "tab")
+            Box(Modifier.offset(x = position).size(30.dp,4.dp).background(palette.tertiary, CircleShape))
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(top=6.dp,bottom=4.dp)) {
+                tabs.forEachIndexed { index, label ->
+                    val active = current == index.toString()
+                    val tint = if (active) palette.onSurface else palette.onSurfaceVariant
+                    Column(Modifier.weight(1f).selectable(active,
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        role = Role.Tab) { if (!active) select(index) }.padding(vertical=4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(30.dp),contentAlignment=Alignment.Center) {
+                            Glyph(icons[index],if (active) 23 else 20,tint)
+                        }
+                        Text(label, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
                     }
-                    Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, color = if (active) palette.onSurface else palette.onSurfaceVariant)
                 }
             }
         }
@@ -52,18 +59,9 @@ fun TabBar(tabs: List<String>, current: String, select: (Int) -> Unit) {
 }
 
 @Composable
-fun Courier() {
-    Box(Modifier.fillMaxWidth().heightIn(max = 154.dp).aspectRatio(300f/146), contentAlignment = Alignment.Center) {
-        if (MaterialTheme.colorScheme.background.luminance() < .5f) {
-            Box(Modifier.fillMaxHeight(.96f).aspectRatio(1f).background(Color(0xFFDBE5C9), CircleShape))
-        }
-        Image(painterResource(R.drawable.courier), null, Modifier.fillMaxSize())
-    }
-}
-
-@Composable
 fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, activate: (Boolean) -> Unit,
                  permissions: () -> Unit, settings: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.tertiary
     val running = o.active && granted && connected && (o.regular || o.business)
     val status = when {
         !o.active -> tr("Service off","Layanan nonaktif")
@@ -84,14 +82,14 @@ fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, 
                             val pulse = rememberInfiniteTransition(label = "service")
                             val phase by pulse.animateFloat(0f,1f,infiniteRepeatable(tween(1500, easing = LinearEasing)),label="pulse")
                             Canvas(Modifier.size(16.dp)) {
-                                drawCircle(Lime.copy(alpha = 0.6f * (1-phase)), (4 + phase * 4).dp.toPx())
-                                drawCircle(Lime, 3.dp.toPx())
+                                drawCircle(accent.copy(alpha = 0.6f * (1-phase)), (4 + phase * 4).dp.toPx())
+                                drawCircle(accent, 3.dp.toPx())
                             }
                         } else Box(Modifier.padding(3.dp).size(8.dp).background(Color(0xFFA6A6AC),CircleShape))
                         Text(status, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDDDDDE))
                     }
                 }
-                Switch(o.active, activate, Modifier.semantics { contentDescription = "Service" }, colors = SwitchDefaults.colors(checkedTrackColor = Lime,
+                Switch(o.active, activate, Modifier.semantics { contentDescription = "Service" }, colors = SwitchDefaults.colors(checkedTrackColor = accent,
                     checkedThumbColor = Coal, uncheckedTrackColor = Color(0xFF535359),
                     uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
             }
@@ -105,7 +103,7 @@ fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, 
                 }
                 val chooseApp = granted && !o.regular && !o.business
                 Button(if (chooseApp) settings else permissions, Modifier.fillMaxWidth().heightIn(min=46.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Coal)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Coal)) {
                     Text(when {
                         chooseApp -> tr("Select apps","Pilih aplikasi")
                         granted -> tr("Notification access","Akses notifikasi")
@@ -139,7 +137,7 @@ fun Metrics(stats: Map<String, Int>, days: Int, open: (String) -> Unit) {
                     contentColor = if (i == 0) palette.onPrimary else palette.onSurface) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(26.dp).background(if (i == 0) Lime else palette.background,
+                            Box(Modifier.size(26.dp).background(if (i == 0) palette.tertiary else palette.background,
                                 MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
                                 Glyph(icons[i],16,if(i == 0) Coal else palette.onSurface)
                             }
@@ -176,7 +174,6 @@ fun ActionRow(icon: Int, title: String, detail: String, click: () -> Unit) {
 fun EmptyPanel(title: String, detail: String) {
     Column(Modifier.fillMaxWidth().padding(vertical=24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.width(210.dp)) { Courier() }
         Text(title,style = MaterialTheme.typography.titleLarge)
         Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
