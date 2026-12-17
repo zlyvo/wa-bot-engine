@@ -58,3 +58,18 @@ fun selectRule(input: Incoming, rules: List<Rule>): Rule? =
 fun matchRule(text: String, rules: List<Rule>) = selectRule(Incoming(text), rules)
 
 fun isFresh(stamp: Long, now: Long) = stamp in (now - 120_000)..(now + 30_000)
+
+fun Rule.prompt(text: String): String {
+    val message = text.trim()
+    return if (mode == Trigger.STARTS_WITH) message.drop(keyword.trim().length).trim().ifEmpty { message }
+    else message
+}
+
+fun quotedReply(message: String, reply: String): String {
+    fun clip(value: String, limit: Int): String {
+        if (value.length <= limit) return value
+        return value.take(limit - 1).trimEnd { it.isHighSurrogate() } + "…"
+    }
+    val quote = clip(message.trim().replace(Regex("\\s+"), " "), 180)
+    return clip("> $quote\n\n$reply", 4096)
+}

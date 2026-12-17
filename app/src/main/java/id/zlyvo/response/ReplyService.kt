@@ -39,7 +39,6 @@ class ChatQueue<T>(scope: CoroutineScope, limit: Int, process: suspend (T) -> Un
 class ReplyService : NotificationListenerService() {
     @Inject lateinit var dao: ReplyDao
     @Inject lateinit var vault: Vault
-    @Inject lateinit var media: MediaQueue
     @Inject lateinit var http: HttpEngine
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val parser by lazy { NotificationAdapter(this) }
@@ -110,13 +109,13 @@ class ReplyService : NotificationListenerService() {
 
     private suspend fun handle(item: Envelope, config: Options) {
         val rules = dao.rules().first()
-        val rule = rules.firstOrNull { it.accepts(item.input) &&
-            (it.api.isBlank() || vault.read(it.api)?.profile?.let { p -> p.enabled && p.catalogBound } == true) } ?: return
-        val draft = if (rule.api.isBlank()) null else vault.read(rule.api)?.takeIf { it.profile.enabled } ?: return
+        val matches = rules.filter { it.accepts(item.input) }
+        val chat = if (matches.any { it.api.isNotEmpty() }) vault.chat.first()?.takeIf { it.valid } else null
+        val rule = matches.firstOrNull { it.api.isEmpty() || it.api == chat?.id } ?: return
+        val draft = chat.takeIf { rule.api.isNotEmpty() }
         val now = System.currentTimeMillis()
         if (!isFresh(item.input.timestamp, now)) return log("EXPIRED", rule)
-        val sender = item.sender
-        if (sender == null && draft?.profile?.actions?.any { it.kind != Kind.TEXT } != true) return log("NO_REPLY",rule)
+        val sender = item.sender ?: return log("NO_REPLY",rule)
         val settings = if (rule.cooldown == 0) config else config.copy(seconds = rule.cooldown)
         if (!mayReply(settings, dao.seen(item.key), dao.lastSent(item.chat), now) || !permit(now))
             return log("LIMIT", rule)
@@ -125,12 +124,12 @@ class ReplyService : NotificationListenerService() {
         suspend fun dispatch(text: String): Boolean {
             currentCoroutineContext().ensureActive()
             if (!Live.connected.value || !options.first().active ||
-                (draft != null && vault.read(rule.api) != draft) || dao.rules().first().none { it == rule }) {
+                (draft != null && vault.chat.first() != draft) || dao.rules().first().none { it == rule }) {
                 log("CANCELLED", rule)
                 return false
             }
             currentCoroutineContext().ensureActive()
-            val result = sender?.send(text) ?: Dispatch.NO_REPLY
+            val result = sender.send(quotedReply(item.input.text, text))
             log(result.name, rule, System.currentTimeMillis() - now)
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)
             return result == Dispatch.DISPATCHED
@@ -139,67 +138,18 @@ class ReplyService : NotificationListenerService() {
             dispatch(rule.reply)
             return
         }
-        val p = draft.profile
-        val command = rule.keyword
-        suspend fun errorReply() {
-            if (p.error.isNotBlank()) dispatch(p.error)
-        }
-        suspend fun actions(result: Fetch?) =
-            runActions(p.actions, item.input, command, result, ::dispatch, {
-                log("MAPPING_ERROR", rule)
-                errorReply()
-            }) { action, value, fetch, vars ->
-                log("DOWNLOADING_MEDIA", rule)
-                media.stage(action, value, fetch, item.input, vars, p.timeout) { file ->
-                    currentCoroutineContext().ensureActive()
-                    val settingsNow = options.first()
-                    if (!settingsNow.active || !Live.connected.value || vault.read(p.id) != draft ||
-                        dao.rules().first().none { it == rule }) {
-                        file.file.delete()
-                        log("CANCELLED",rule)
-                        return@stage true
-                    }
-                    currentCoroutineContext().ensureActive()
-                    val state = if (settingsNow.directMedia)
-                        item.attachment?.send(file) ?: Dispatch.NO_REPLY else Dispatch.NO_REPLY
-                    when {
-                        state == Dispatch.DISPATCHED -> {
-                            dao.markSent(item.key)
-                            log("DISPATCHED",rule,System.currentTimeMillis()-now)
-                            true
-                        }
-                        state == Dispatch.NO_REPLY && settingsNow.directMedia && settingsNow.linkFallback &&
-                            sender != null && action.source in listOf(Source.JSON_PATH,Source.PLAIN_TEXT) &&
-                            value.startsWith("https://") && value.length <= 3072 -> {
-                            val sent = dispatch(listOf(file.caption,value).filter { it.isNotBlank() }.joinToString("\n"))
-                            if (sent) {
-                                file.file.delete()
-                                log("LINK_DISPATCHED",rule)
-                            } else log("READY_TO_SHARE",rule)
-                            sent
-                        }
-                        else -> {
-                            if (settingsNow.directMedia) log(if (state == Dispatch.NO_REPLY) "MEDIA_UNSUPPORTED" else state.name,rule)
-                            log("READY_TO_SHARE",rule)
-                            false
-                        }
-                    }
-                }
-            }
-        if (!actions(null)) return
-        if (!options.first().active || vault.read(p.id) != draft ||
+        if (!options.first().active || !Live.connected.value || vault.chat.first() != draft ||
             dao.rules().first().none { it == rule }) return log("CANCELLED", rule)
         log("FETCHING_API", rule)
-        val result = try {
-            http.fetch(draft, Variables(item.input, command))
+        val text = try {
+            http.fetch(draft, rule.prompt(item.input.text))
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { null }
-        if (result != null) log("HTTP " + result.code, rule, result.ms)
-        if (result?.ok == true) try { actions(result) } finally { result.binary?.delete() }
-        else {
-            log("API_ERROR", rule, System.currentTimeMillis() - now)
-            errorReply()
+        catch (e: Exception) {
+            if (e is ApiFailure) log("HTTP " + e.status, rule)
+            return log("API_ERROR", rule, System.currentTimeMillis() - now)
         }
+        log("API_OK", rule, System.currentTimeMillis() - now)
+        dispatch(text)
     }
 
     override fun onDestroy() {

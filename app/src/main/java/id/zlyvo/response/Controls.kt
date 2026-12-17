@@ -69,7 +69,7 @@ fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, sa
                 if (!regexOk) Text(tr("Invalid RE2 pattern","Pola RE2 tidak valid"))
                 Toggle(tr("Case sensitive","Peka huruf besar"),r.sensitive) { r=r.copy(sensitive=it) }
                 val choices = mapOf("" to tr("Local text","Teks lokal")) + profiles
-                Pick(tr("Reply","Balasan"),choices[r.api] ?: "—",choices.values.toList()) {
+                Pick(tr("Reply","Balasan"),choices[r.api] ?: tr("Relink required","Hubungkan ulang"),choices.values.toList()) {
                     r=r.copy(api=choices.keys.elementAt(it))
                 }
                 if (r.api.isEmpty()) Field(tr("Reply text","Teks balasan"),r.reply,true) { r=r.copy(reply=it) }

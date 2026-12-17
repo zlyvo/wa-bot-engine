@@ -20,21 +20,7 @@ private val android.content.Context.vault by preferencesDataStore("profiles")
 
 @Singleton
 class Vault @Inject constructor(app: Application) {
-    private val decoder = Json { ignoreUnknownKeys = true }
-    private val global = stringPreferencesKey("settings.apiKey")
-    val configured = app.vault.data.map { it[global] != null }
-    suspend fun setKey(value: String) = withContext(Dispatchers.IO) {
-        store.edit {
-            if (value.isBlank()) it.remove(global)
-            else it[global] = encrypt(global.name, value.trim())
-        }
-        Unit
-    }
-
-    suspend fun apiKey() = withContext(Dispatchers.IO) {
-        store.data.first()[global]?.let { decrypt(global.name, it) }.orEmpty()
-    }
-
+    private val config = stringPreferencesKey("chat.config.v1")
     private val store = app.vault
     private val alias = "wabot-profiles-v1"
     private val key by lazy {
@@ -60,33 +46,23 @@ class Vault @Inject constructor(app: Application) {
         return cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
     }
 
-    val profiles = store.data.map { prefs ->
-        prefs.asMap().filterKeys { it.name.startsWith("profile.") }.map { (k, value) ->
-            decoder.decodeFromString<Profile>(decrypt(k.name, value as String))
-        }.sortedBy { it.name }
+    val chat = store.data.map { prefs ->
+        prefs[config]?.let { Json.decodeFromString<ChatConfig>(decrypt(config.name, it)) }
     }.flowOn(Dispatchers.IO)
 
-    suspend fun read(id: String): Draft? = withContext(Dispatchers.IO) {
-        val prefs = store.data.first()
-        val profile = prefs[stringPreferencesKey("profile.$id")] ?: return@withContext null
-        val parsed = decoder.decodeFromString<Profile>(decrypt("profile.$id", profile))
-        Draft(parsed)
-    }
-
-    suspend fun save(draft: Draft) = withContext(Dispatchers.IO) {
-        val p = draft.profile
-        val id = p.id
+    suspend fun save(value: ChatConfig?) = withContext(Dispatchers.IO) {
         store.edit {
-            it[stringPreferencesKey("profile.$id")] = encrypt("profile.$id", Json.encodeToString(p))
-            it.remove(stringPreferencesKey("auth.$id"))
+            it.clear()
+            if (value != null) it[config] = encrypt(config.name, Json.encodeToString(value))
         }
         Unit
     }
 
-    suspend fun delete(id: String) {
-        store.edit {
-            it.remove(stringPreferencesKey("profile.$id"))
-            it.remove(stringPreferencesKey("auth.$id"))
+    suspend fun purgeLegacy() {
+        store.edit { prefs ->
+            val saved = prefs[config]
+            prefs.clear()
+            if (saved != null) prefs[config] = saved
         }
     }
 }

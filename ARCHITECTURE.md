@@ -1,24 +1,11 @@
-# Arsitektur WA Bot Engine
+# WA Bot Engine 4.0
 
-Aplikasi satu proses, minSdk 26. Hilt menyediakan dependensi ke Activity, ViewModel dan NotificationListenerService. Compose mengamati Flow dari Room dan DataStore. UI tidak diperlukan untuk menjalankan bot.
+NotificationAdapter memfilter paket dan notifikasi ringkasan. ReplyService mencatat sidik pesan di Room, mengurutkan antrean per percakapan, lalu memeriksa aturan, izin pengguna, prioritas, dan jeda. Perubahan status layanan membatalkan antrean. PendingIntent hanya berada di memori.
 
-- Adapter Android menyaring dua paket WhatsApp dan notifikasi ringkasan, mengekstrak pesan serta kapabilitas balas yang hanya valid di memori.
-- Domain memeriksa duplikasi, filter, pemicu, prioritas dan jeda sebelum meminta jaringan. Antrean menjaga urutan per percakapan. Pembatalan menghentikan pekerjaan yang belum dikirim.
-- Definisi profil dan tindakan bertipe diserialisasi dengan kotlinx.serialization. Kredensial dienkripsi AES-GCM memakai Android Keystore dan terpisah dari definisi. Host dikunci ke konfigurasi. Masukan pesan hanya mengisi nilai.
-- Fetch manual memakai klien OkHttp dan pemetaan JSON yang sama dengan bot. Tidak ada evaluasi kode, pengalihan lintas host, atau percobaan ulang otomatis. Balasan dinamis hanya mengambil field yang dipilih atau template eksplisit.
-- Pengirim teks membungkus RemoteInput dan PendingIntent. Dispatched berarti Android menerima panggilan. Bukti penerimaan pesan tidak tersedia. Catatan deduplikasi disimpan sebelum efek eksternal. Setelah proses mati, pekerjaan tertunda tidak diputar ulang.
-- Log menyimpan kategori, waktu dan pengenal konfigurasi. Jangan menulis isi notifikasi, header, token, URL lengkap atau hasil API ke log. WorkManager tidak dipakai untuk membalas notifikasi real-time.
+Aturan lokal langsung menghasilkan teks. Aturan AI terikat pada hash URL tujuan yang disetujui. HttpEngine mengirim satu permintaan JSON melalui HTTPS dengan Bearer token, tanpa mengikuti redirect. Endpoint /responses menggunakan input dan reasoning.effort. Chat Completions menggunakan messages dan reasoning_effort. Auto menghilangkan parameter effort. Hanya teks asisten yang diambil dari respons hingga 1 MiB. Kegagalan dicatat tanpa isi pesan atau isi respons.
 
-## Perubahan versi 3
+Sebelum dispatch, layanan memeriksa ulang aturan, konfigurasi dan status. RemoteInputTextSender meneruskan kutipan dan jawaban sebagai satu teks melalui aksi balas notifikasi asal.
 
-Katalog mengambil GET dari koleksi Neoxr, menyaring entri error dan menyediakan snapshot saat offline. RequestFactory memvalidasi path, menetapkan origin tetap dan menambahkan satu parameter apikey dari Vault. Profil sebelum versi 3 harus diikat ulang. Kunci lama tidak dipindahkan secara otomatis.
+Vault mengenkripsi satu konfigurasi DataStore dengan AES-GCM dan Android Keystore. Backup mempunyai model terpisah tanpa API key. Migrasi Room 3 ke 4 menonaktifkan tautan API lama. BotApp membersihkan konfigurasi dan cache usang saat startup.
 
-MediaQueue menyiapkan file secara serial di cache khusus. Unduhan CDN menggunakan klien terpisah, pembatasan DNS, HTTPS tanpa redirect dan tanpa kunci API. File diperiksa dari signature dan ukuran. Pengguna memulai ACTION_SEND melalui FileProvider dari Beranda. Status READY_TO_SHARE menyatakan file siap, tanpa klaim bahwa file sudah dikirim. Antrean ini berada di memori dan dibatasi 20 item.
-
-Compose menggunakan tema monokrom dan font OFL. Bahasa tersimpan di DataStore. Editor layar penuh memiliki area konten bergulir dan kontrol terpisah agar dapat digunakan dengan keyboard terbuka.
-
-## Versi 3.1
-
-Room v3 menyimpan ID profil yang disetujui pada tiap aturan. Migrasi mempertahankan izin aturan API yang sudah tersimpan. Ekspor JSON memisahkan konfigurasi dari identitas instalasi dan kunci. Impor membuat ID baru dan mengosongkan izin.
-
-Pengiriman langsung hanya memakai RemoteInput dengan tipe yang didukung serta PendingIntent dari paket dan pengguna yang sesuai. Akses baca URI dibatasi ke file dan paket tujuan. Jika tidak didukung, tautan dapat dibalas hanya setelah pengguna mengaktifkan opsi tersebut. File lain memakai konfirmasi manual.
+Compose memakai Material 3 dan Navigation. ApiViewModel menangani pengeditan dan uji koneksi. Indikator layanan mengikuti akses notifikasi, koneksi listener, pilihan paket, dan antrean.

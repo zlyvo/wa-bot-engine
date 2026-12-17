@@ -30,8 +30,8 @@ class EngineTest {
 
     @Test fun cooldownBoundary() {
         assertTrue(mayReply(active, false, null, 0))
-        assertFalse(mayReply(active, false, 500, 30499))
-        assertTrue(mayReply(active, false, 500, 30500))
+        assertFalse(mayReply(active, false, 500, 3499))
+        assertTrue(mayReply(active, false, 500, 3500))
         assertTrue(mayReply(active.copy(seconds = 1), false, 500, 1500))
     }
 

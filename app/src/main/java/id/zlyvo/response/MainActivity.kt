@@ -1,6 +1,8 @@
 package id.zlyvo.response
 
 import android.content.Intent
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalDensity
@@ -63,22 +65,19 @@ class MainActivity : ComponentActivity() {
         val icons = listOf(Icons.Default.Home, Icons.Default.Build, Icons.AutoMirrored.Filled.List, Icons.Default.DateRange, Icons.Default.Settings)
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route ?: "0"
-        val profiles by api.profiles.collectAsState()
-        val names = profiles.associate { it.id to it.name }
+        val chat by api.saved.collectAsState()
+        val ready = chat?.valid == true
+        val names = chat?.takeIf { it.valid }?.let { mapOf(it.id to "ChatGPT · " + it.model) }.orEmpty()
         val rules by vm.rules.collectAsState(emptyList())
         val events by vm.events.collectAsState(emptyList())
         val history by vm.history.collectAsState(emptyList())
         val counts by vm.counts.collectAsState(emptyList())
-        val ready by api.hasKey.collectAsState(false)
         val connected by Live.connected.collectAsState()
         val queued by Live.queued.collectAsState()
-        val pending by api.media.pending.collectAsState()
-        val progress by api.media.downloaded.collectAsState()
         var filter by rememberSaveable { mutableStateOf("") }
         var editor by remember { mutableStateOf<Rule?>(null) }
         var deleting by remember { mutableStateOf<Rule?>(null) }
         var erase by remember { mutableStateOf(false) }
-        var keyDialog by remember { mutableStateOf(false) }
         fun go(i: Int) = nav.navigate(i.toString()) {
             popUpTo("0") { saveState = true }
             launchSingleTop = true
@@ -102,7 +101,7 @@ class MainActivity : ComponentActivity() {
         val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             transferFile(it,false)
         }
-        val editing = api.browsing || api.draft != null || editor != null || keyDialog
+        val editing = api.draft != null || editor != null
         val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Scaffold(
             modifier = (if (editing) Modifier.clearAndSetSemantics {} else Modifier)
@@ -127,8 +126,8 @@ class MainActivity : ComponentActivity() {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     if (i == 0) Icon(painterResource(R.drawable.bot_mark),null,
                                         Modifier.size(44.dp).clip(MaterialTheme.shapes.extraLarge)
-                                            .background(MaterialTheme.colorScheme.primary).padding(6.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary)
+                                            .background(Color(0xFF101010)).padding(6.dp),
+                                        tint = Color.White)
                                     Text(if (i == 0) "WA Bot Engine" else tabs[i], style = MaterialTheme.typography.headlineMedium)
                                 }
                             }
@@ -136,22 +135,14 @@ class MainActivity : ComponentActivity() {
                                 0 -> {
                                     item { Panel {
                                         Toggle(tr("Auto reply","Balasan otomatis"),o.active,vm::activate)
-                                        Hint(if (connected) tr("●  Connected","●  Terhubung") else tr("○  Listener disconnected","○  Listener terputus"))
+                                        ServiceStatus(o, granted, connected, queued)
                                         if (!granted) {
                                             Hint(tr("Android grants access to notifications. Only WhatsApp and Business are processed.",
                                                 "Android memberi akses notifikasi. Hanya WhatsApp dan Business yang diproses."))
                                             Button({ permissions() }) { Text(tr("Allow notifications","Izinkan akses notifikasi")) }
                                         }
-                                        if (!ready) OutlinedButton({ go(4) }) { Text(tr("Set up API key","Pasang kunci API")) }
+                                        if (!ready) OutlinedButton({ go(1) }) { Text(tr("Set up ChatGPT","Atur ChatGPT")) }
                                     } }
-                                    if (progress != null) item { Panel {
-                                        Heading(tr("Downloading","Mengunduh") + " · ${(progress ?: 0)/1024} KB")
-                                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    } }
-                                    if (pending.isNotEmpty()) item {
-                                        Heading(tr("Ready to share","Siap dibagikan") + " · ${pending.size}")
-                                    }
-                                    items(pending, key={ it.file.path }) { MediaCard(it, api.media) }
                                     item {
                                         Panel {
                                             Heading(tr("Activity","Aktivitas") + " · ${o.days} " + tr("days","hari"))
@@ -169,23 +160,40 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                             HorizontalDivider()
-                                            Text("API · ${profiles.count { it.enabled }}     ${tabs[2]} · ${rules.count { it.enabled }}     ${tr("Queue","Antrean")} · $queued")
+                                            Text("API · ${names.size}     ${tabs[2]} · ${rules.count { it.enabled && (it.api.isEmpty() || it.api in names) }}     ${tr("Queue","Antrean")} · $queued")
                                             events.firstOrNull()?.let { Hint("${it.status}  ${it.command}") }
                                         }
                                     }
                                 }
-                                1 -> apiList(profiles,api,rules,ready,{ go(4) }) { editor = it }
+                                1 -> {
+                                    item { Panel {
+                                        Heading("ChatGPT")
+                                        Hint(tr("OpenAI-compatible · Text replies only", "Kompatibel OpenAI · Hanya balasan teks"))
+                                        chat?.let { Text(it.model + " · " + it.effort); Hint(it.endpoint) }
+                                        Button({ api.edit(chat ?: ChatConfig()) }) {
+                                            Text(tr("Configure API","Atur API"))
+                                        }
+                                        if (ready) OutlinedButton({
+                                            editor = Rule(keyword=".ai",reply="",trigger="STARTS_WITH",api=names.keys.single())
+                                        }) { Text(tr("Create rule","Buat aturan")) }
+                                    } }
+                                    items(rules.filter { it.api in names }) { r ->
+                                        TextButton({ editor=r }) {
+                                            Text(tr("Edit rule","Ubah aturan") + " · " + r.name.ifBlank { r.keyword })
+                                        }
+                                    }
+                                }
                                 2 -> {
                                     item { Button({ editor = Rule(keyword="",reply="") },Modifier.fillMaxWidth()) {
                                         Text(tr("Add rule","Tambah aturan"))
                                     } }
-                                    if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or link an API profile.","Buat balasan lokal atau hubungkan profil API.")) } }
+                                    if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or connect ChatGPT.","Buat balasan lokal atau hubungkan ChatGPT.")) } }
                                     items(rules,key={it.id}) { r -> Panel {
-                                        Toggle(r.name.ifBlank { r.keyword }, r.enabled) {
-                                            if (it && r.approvedFor != r.api) editor=r else vm.save(r.copy(enabled=it))
+                                        Toggle(r.name.ifBlank { r.keyword }, r.enabled && (r.api.isEmpty() || r.api in names)) {
+                                            if (it && (r.approvedFor != r.api || r.api.isNotEmpty() && r.api !in names)) editor=r else vm.save(r.copy(enabled=it))
                                         }
                                         Hint("${r.mode.title()}  ·  ${r.keyword}  ·  P${r.priority}")
-                                        Text(if (r.api.isEmpty()) r.reply else "API · " + (names[r.api] ?: "—"))
+                                        Text(if (r.api.isEmpty()) r.reply else "API · " + (names[r.api] ?: tr("Relink required","Hubungkan ulang")))
                                         Row {
                                             TextButton({ editor=r }) { Text(tr("Edit","Ubah")) }
                                             TextButton({ deleting=r }) { Text(tr("Delete","Hapus"),color=MaterialTheme.colorScheme.error) }
@@ -218,34 +226,10 @@ class MainActivity : ComponentActivity() {
                                         val themes = listOf(tr("System","Sistem"),tr("Light","Terang"),tr("Dark","Gelap"))
                                         Pick(tr("Theme","Tema"),themes[o.theme],themes) { lifecycleScope.launch { saveTheme(it) } }
                                     } }
-                                    item { Panel {
-                                        Heading("API key")
-                                        Hint(if(ready) tr("Saved on this device","Tersimpan di perangkat") else tr("No key saved","Kunci belum disimpan"))
-                                        Button({ keyDialog=true }) { Text(if(ready) tr("Manage key","Kelola kunci") else tr("Add API key","Tambah kunci API")) }
-                                        Hint(tr("One key for all profiles. Matching message data is sent to the service.",
-                                            "Satu kunci untuk semua profil. Data pesan yang cocok dikirim ke layanan."))
-                                        if (api.warning.isNotBlank()) ErrorBanner(api.warning)
-                                    } }
-                                    item { Panel {
-                                        fun limits(next: Options) { lifecycleScope.launch { applyLimits(next) } }
-                                        Heading(tr("Media delivery","Pengiriman media"))
-                                    Toggle(tr("Try direct file reply","Coba balas file langsung"),o.directMedia) {
-                                        limits(o.copy(directMedia=it))
-                                    }
-                                    Hint(tr("Needs attachment support in the WhatsApp notification. Otherwise the file waits on Home.",
-                                        "Perlu dukungan lampiran di notifikasi WhatsApp. Jika tidak tersedia, file menunggu di Beranda."))
-                                    if (o.directMedia) {
-                                        Toggle(tr("Send link if unsupported","Kirim tautan jika tidak didukung"),o.linkFallback) {
-                                            limits(o.copy(linkFallback=it))
-                                        }
-                                        Hint(tr("Shares the original HTTPS media URL with the chat. Signed links may grant access.",
-                                            "Mengirim URL HTTPS asli ke chat. Tautan bertanda tangan dapat memberi akses."))
-                                    }
-                                } }
                                 item { Panel {
                                     Heading(tr("Configuration","Konfigurasi"))
-                                    Hint(tr("JSON includes profiles, rules and contact filters. Keep it private. API key, logs and consent are excluded.",
-                                        "JSON berisi profil, aturan dan filter kontak. Simpan secara pribadi. Kunci API, log dan izin tidak disertakan."))
+                                    Hint(tr("JSON includes API settings, rules and contact filters. Keep it private. API key, logs and consent are excluded.",
+                                        "JSON berisi setelan API, aturan dan filter kontak. Simpan secara pribadi. Kunci API, log dan izin tidak disertakan."))
                                     OutlinedButton({ exporter.launch("WA-Bot-Engine-config.json") }, enabled=transfer!="busy") {
                                         Text(tr("Export configuration","Ekspor konfigurasi"))
                                     }
@@ -255,7 +239,7 @@ class MainActivity : ComponentActivity() {
                                     when (transfer) {
                                         "busy" -> LinearProgressIndicator(Modifier.fillMaxWidth())
                                         "saved" -> Text(tr("Export complete","Ekspor selesai"))
-                                        "restored" -> Text(tr("Imported. Review and enable profiles and rules.","Berhasil diimpor. Periksa dan aktifkan profil serta aturan."))
+                                        "restored" -> Text(tr("Imported. Review rules and API key.","Berhasil diimpor. Periksa aturan dan kunci API."))
                                         "error" -> Text(tr("Check the file, configuration and embedded secrets.","Periksa file, konfigurasi dan data rahasia."),color=MaterialTheme.colorScheme.error)
                                     }
                                 } }
@@ -275,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 3.1")
+                                        Hint("WA Bot Engine · 4.0")
                                     } }
                                 }
                             }
@@ -284,40 +268,40 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (api.browsing) CatalogScreen(api) else api.draft?.let { ApiEditor(api,it) }
+        api.draft?.let { ApiEditor(api,it) }
         editor?.let { RuleEditor(it,names,{ editor=null }) { vm.save(it); editor=null } }
         deleting?.let { r -> Confirm(tr("Delete this rule?","Hapus aturan ini?"),{ deleting=null }) { vm.delete(r); deleting=null } }
         if (erase) Confirm(tr("Permanently erase all app data?","Hapus permanen semua data aplikasi?"), { erase=false }) {
             getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
         }
-        if (keyDialog) {
-            var key by remember { mutableStateOf("") }
-            FullEditor({ keyDialog=false },"API key",{ api.key(key); keyDialog=false },key.isNotBlank()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    Field(tr("Paste your key","Tempel kunci"),key,secret=true) { key=it }
-                    if (ready) TextButton({ api.key(""); keyDialog=false }) { Text(tr("Remove saved key","Hapus kunci tersimpan")) }
-                }
-            }
-        }
     }
+}
 
-    @Composable private fun MediaCard(item: Attachment, queue: MediaQueue) {
-        var error by remember { mutableStateOf(false) }
-        Panel {
-            Heading(item.file.name)
-            Text(item.recipient + if(item.pkg==BUSINESS) " · Business" else " · WhatsApp")
-            Hint(item.mime + " · " + tr("Check the recipient in WhatsApp before sending.","Periksa penerima di WhatsApp sebelum mengirim."))
-            if (item.caption.isNotBlank()) Text(item.caption)
-            if (error) Text(tr("File or app unavailable","File atau aplikasi tidak tersedia"))
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Button({
-                    runCatching { shareMedia(this@MainActivity,item) }.onSuccess {
-                        queue.discard(item,false)
-                    }.onFailure { error=true }
-                }) { Text(tr("Open WhatsApp","Buka WhatsApp")) }
-                TextButton({ queue.discard(item,true) }) { Text(tr("Discard","Buang")) }
+@Composable
+private fun ServiceStatus(o: Options, granted: Boolean, connected: Boolean, queued: Int) {
+    val running = o.active && granted && connected && (o.regular || o.business)
+    val label = when {
+        !o.active -> tr("Service off","Layanan nonaktif")
+        !granted -> tr("Notification access needed","Perlu akses notifikasi")
+        !connected -> tr("Listener disconnected","Listener terputus")
+        !o.regular && !o.business -> tr("Select a WhatsApp app","Pilih aplikasi WhatsApp")
+        queued > 0 -> tr("Processing messages","Memproses pesan")
+        else -> tr("Service active","Layanan aktif")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (running) {
+            val pulse = rememberInfiniteTransition(label = "service")
+            val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
+            Canvas(Modifier.size(24.dp)) {
+                val green = Color(0xFF20B981)
+                drawCircle(green.copy(alpha = 0.5f * (1 - phase)), (5 + 7 * phase).dp.toPx())
+                drawCircle(green, 4.dp.toPx())
             }
+        } else {
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
+            Canvas(Modifier.size(24.dp)) { drawCircle(color, 4.dp.toPx()) }
         }
+        Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }
 

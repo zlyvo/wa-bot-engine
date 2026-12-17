@@ -115,7 +115,13 @@ val migrateConsent = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [Rule::class, History::class, Event::class], version = 3, exportSchema = false)
+val migrateChat = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE Rule SET enabled=0, approvedFor='', api='unlinked' WHERE api <> ''")
+    }
+}
+
+@Database(entities = [Rule::class, History::class, Event::class], version = 4, exportSchema = false)
 abstract class ReplyDatabase : RoomDatabase() {
     abstract fun dao(): ReplyDao
 
@@ -125,7 +131,7 @@ abstract class ReplyDatabase : RoomDatabase() {
         @Synchronized fun open(context: Context): ReplyDao {
             val database = instance ?: Room.databaseBuilder(
                 context.applicationContext, ReplyDatabase::class.java, "response.db"
-            ).addMigrations(upgrade, migrateConsent).build().also { instance = it }
+            ).addMigrations(upgrade, migrateConsent, migrateChat).build().also { instance = it }
             return database.dao()
         }
     }
@@ -136,20 +142,17 @@ private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
 
-data class Options(val active: Boolean = false, val seconds: Int = 30, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false, val directMedia: Boolean = false, val linkFallback: Boolean = false)
+data class Options(val active: Boolean = false, val seconds: Int = 3, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false)
 
 val Context.options get() = store.data.map {
-    Options(it[running] ?: false, it[delaySeconds] ?: 30, it[themeChoice] ?: 0,
-        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false,
-        it[directKey] ?: false, it[linksKey] ?: false)
+    Options(it[running] ?: false, it[delaySeconds] ?: 3, it[themeChoice] ?: 0,
+        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false)
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
 suspend fun Context.setDelay(value: Int) { store.edit { it[delaySeconds] = value } }
 suspend fun Context.saveTheme(value: Int) { store.edit { it[themeChoice] = value } }
 
-private val directKey = booleanPreferencesKey("directMedia")
-private val linksKey = booleanPreferencesKey("linkFallback")
 private val regularKey = booleanPreferencesKey("regular")
 private val businessKey = booleanPreferencesKey("business")
 private val parallelKey = intPreferencesKey("parallel")
@@ -163,7 +166,5 @@ suspend fun Context.applyLimits(o: Options) {
         it[parallelKey] = o.parallel
         it[daysKey] = o.days
         it[languageKey] = o.indonesian
-        it[directKey] = o.directMedia
-        it[linksKey] = o.directMedia && o.linkFallback
     }
 }

@@ -4,39 +4,15 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-
-data class Fetch(
-    val code: Int, val ms: Long, val mime: String, val size: Long,
-    val headers: String, val raw: String, val tree: JsonElement?, val binary: File? = null
-) {
-    val ok get() = code in 200..299
-}
-
-fun pairs(lines: String): List<Pair<String, String>> = lines.lineSequence()
-    .filter { it.isNotBlank() }.map {
-        val key = it.substringBefore('=').trim()
-        require('=' in it && key.matches(Regex("[A-Za-z0-9_.-]+")) && !key.equals("apikey", true))
-        key to it.substringAfter('=').trim()
-    }.toList()
-
-object RequestFactory {
-    fun create(d: Draft, vars: Variables): Request {
-        val p = d.profile
-        require(p.catalogBound && p.base == SERVICE && validPath(p.endpoint) && p.timeout in 1..120)
-        require(d.secret.isNotBlank())
-        val url = SERVICE.toHttpUrl().newBuilder().encodedPath(p.endpoint)
-        pairs(p.query).forEach { (key, value) -> url.addQueryParameter(key, vars.render(value)) }
-        url.addQueryParameter("apikey", d.secret)
-        return Request.Builder().url(url.build()).build()
-    }
-}
 
 internal suspend fun <T> Call.awaitBody(read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { cancel() }
@@ -49,45 +25,85 @@ internal suspend fun <T> Call.awaitBody(read: (Response) -> T): T = suspendCance
     })
 }
 
-class MissingKey : Exception()
-class InvalidEndpoint : Exception()
+val efforts = listOf("auto", "none", "minimal", "low", "medium", "high", "xhigh")
 
-@Singleton
-class HttpEngine @Inject constructor(private val vault: Vault, private val catalog: Catalog,
-                                     private val media: MediaQueue) {
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).build()
-
-    suspend fun fetch(draft: Draft, vars: Variables): Fetch = withContext(Dispatchers.IO) {
-        val p = draft.profile
-        if (!p.catalogBound || catalog.ensureLoaded().none { it.path == p.endpoint }) throw InvalidEndpoint()
-        val key = vault.apiKey().ifBlank { throw MissingKey() }
-        val request = RequestFactory.create(Draft(p, key), vars)
-        val start = System.nanoTime()
-        val call = client.newCall(request)
-        call.timeout().timeout(p.timeout.toLong(), TimeUnit.SECONDS)
-        call.awaitBody { response ->
-            val body = requireNotNull(response.body)
-            val mime = body.contentType()?.toString().orEmpty()
-            val safe = response.headers.names().joinToString("\n") { name ->
-                val value = if (name.lowercase() in setOf("content-type","content-length","date","cache-control"))
-                    response.header(name) else "••••"
-                "$name: $value"
-            }
-            val binary = response.isSuccessful && (mime.substringBefore('/') in setOf("video","audio","image") ||
-                mime.startsWith("application/") && !mime.contains("json") && !mime.contains("xml"))
-            val file = if (binary) {
-                val max = p.actions.filter { it.source == Source.RAW_BINARY }.maxOfOrNull { it.maxMb } ?: 20
-                media.buffer(body, max)
-            } else null
-            val bytes = if (file == null) {
-                if (body.contentLength() > 1048576 || body.source().request(1048577)) throw IOException("limit")
-                body.bytes()
-            } else byteArrayOf()
-            val raw = bytes.toString(body.contentType()?.charset() ?: Charsets.UTF_8).replace(key, "••••")
-            val tree = runCatching { Json.parseToJsonElement(raw) }.getOrNull()
-            Fetch(response.code, (System.nanoTime() - start) / 1000000, mime,
-                file?.length() ?: bytes.size.toLong(), safe.replace(key, "••••"), raw, tree, file)
+@Serializable
+data class ChatConfig(
+    val endpoint: String = "https://api.openai.com/v1/chat/completions",
+    val apiKey: String = "",
+    val model: String = "",
+    val effort: String = "auto"
+) {
+    fun url(): HttpUrl {
+        require(endpoint.startsWith("https://") && endpoint.none { it.isWhitespace() || it == '\\' })
+        val parsed = endpoint.trimEnd('/').toHttpUrl()
+        require(parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null)
+        return when {
+            parsed.encodedPath == "/" -> parsed.newBuilder().addPathSegments("v1/chat/completions").build()
+            parsed.encodedPath.endsWith("/v1") -> parsed.newBuilder().addPathSegments("chat/completions").build()
+            else -> parsed
         }
     }
+
+    val id get() = "chat:" + digest(url().toString())
+    val valid get() = runCatching { url() }.isSuccess && model.isNotBlank() &&
+        apiKey.isNotBlank() && apiKey.all { it.code in 33..126 } && effort in efforts
+
+    override fun toString() = "ChatConfig(redacted)"
+}
+
+fun chatRequest(chat: ChatConfig, prompt: String): Request {
+    require(chat.valid && prompt.isNotBlank())
+    val url = chat.url()
+    val body = buildJsonObject {
+        put("model", chat.model)
+        if (url.encodedPath.endsWith("/responses")) {
+            put("input", prompt)
+            if (chat.effort != "auto") putJsonObject("reasoning") { put("effort", chat.effort) }
+        } else {
+            putJsonArray("messages") {
+                addJsonObject { put("role", "user"); put("content", prompt) }
+            }
+            if (chat.effort != "auto") put("reasoning_effort", chat.effort)
+        }
+    }
+    return Request.Builder().url(url).header("Authorization", "Bearer " + chat.apiKey)
+        .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+}
+
+private fun JsonElement?.stringValue() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonElement?.parts(type: String) = (this as? JsonArray).orEmpty().mapNotNull {
+    val part = it as? JsonObject ?: return@mapNotNull null
+    if (part["type"].stringValue() == type) part["text"].stringValue() else null
+}
+
+fun assistantText(raw: String): String {
+    val root = Json.parseToJsonElement(raw).jsonObject
+    val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val content = (choice?.get("message") as? JsonObject)?.get("content")
+    val output = (root["output"] as? JsonArray).orEmpty().flatMap {
+        val item = it as? JsonObject
+        if (item?.get("type").stringValue() == "message" && item?.get("role").stringValue() in listOf(null,"assistant"))
+            item?.get("content").parts("output_text") else emptyList()
+    }
+    return listOf(content.stringValue(), content.parts("text").joinToString("\n"),
+        root["output_text"].stringValue(), output.joinToString("\n"))
+        .firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) } ?: throw IOException("No text")
+}
+
+class ApiFailure(val status: Int) : IOException()
+
+@Singleton
+class HttpEngine @Inject constructor() {
+    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(90, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build()
+
+    suspend fun fetch(chat: ChatConfig, prompt: String): String =
+        client.newCall(chatRequest(chat, prompt)).awaitBody { response ->
+            if (!response.isSuccessful) throw ApiFailure(response.code)
+            val source = requireNotNull(response.body).source()
+            require(!source.request(1_048_577L))
+            assistantText(source.readUtf8()).replace(chat.apiKey, "[redacted]")
+        }
 }

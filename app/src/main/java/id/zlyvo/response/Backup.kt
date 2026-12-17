@@ -7,49 +7,48 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
+
 import javax.inject.Inject
 
 @Serializable
-data class Configuration(val format: String, val profiles: List<Profile>, val rules: List<Rule>)
+data class ChatBackup(val endpoint: String, val model: String, val effort: String)
 
-private const val FORMAT = "wa-bot/config-1"
+@Serializable
+data class Configuration(val format: String, val rules: List<Rule>, val chat: ChatBackup? = null)
+
+private const val FORMAT = "wa-bot/config-2"
 private const val MAX_SIZE = 4 * 1024 * 1024
-private val codec = Json { prettyPrint = true; encodeDefaults = true }
+private val codec = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
 
-internal fun encodeConfig(profiles: List<Profile>, rules: List<Rule>, key: String): String {
-    val data = Configuration(FORMAT, profiles.map { it.copy(base = "") },
-        rules.map { it.copy(approvedFor = "") })
-    // Refuse exports containing a credential pasted into free-form configuration.
+internal fun encodeConfig(chat: ChatConfig?, rules: List<Rule>): String {
+    val data = Configuration(FORMAT, rules.map { it.copy(approvedFor = "") },
+        chat?.let { ChatBackup(it.endpoint, it.model, it.effort) })
     val json = codec.encodeToString(data)
+    val key = chat?.apiKey.orEmpty()
     if (key.isNotBlank()) require(!json.contains(codec.encodeToString(key).drop(1).dropLast(1)))
     require(json.toByteArray().size <= MAX_SIZE)
     return json
 }
 
-internal fun restoreConfig(json: String, endpoints: Set<String>): Configuration {
+internal fun restoreConfig(json: String): Configuration {
     val data = codec.decodeFromString<Configuration>(json)
-    require(data.format == FORMAT && data.profiles.size <= 500 && data.rules.size <= 2000)
-    val ids = data.profiles.associate { it.id to UUID.randomUUID().toString() }
-    require(ids.size == data.profiles.size && "" !in ids)
-    val profiles = data.profiles.map {
-        val p = it.copy(id = ids.getValue(it.id), base = SERVICE, enabled = false)
-        require(p.endpoint in endpoints && p.actions.size in 1..10 && validate(p, Incoming("sample"), ""))
-        p
-    }
+    require(data.format in setOf(FORMAT, "wa-bot/config-1") && data.rules.size <= 2000)
+    val chat = data.chat?.takeIf { data.format == FORMAT }
+    chat?.let { require(ChatConfig(it.endpoint, "check", it.model, it.effort).valid) }
     val rules = data.rules.map {
         require((it.keyword.isNotBlank() || it.mode == Trigger.ALL_MESSAGES) && it.cooldown in 0..86400)
         if (it.mode == Trigger.REGEX) com.google.re2j.Pattern.compile(it.keyword)
-        it.copy(id = 0, approvedFor = "", enabled = false, api = if (it.api.isEmpty()) "" else ids.getValue(it.api))
+        it.copy(id = 0, approvedFor = "", enabled = false,
+            api = if (it.api.isNotEmpty() && data.format != FORMAT) "unlinked" else it.api)
     }
-    return Configuration(FORMAT, profiles, rules)
+    return Configuration(FORMAT, rules, chat)
 }
 
 class Backup @Inject constructor(
-    private val app: Application, private val vault: Vault, private val db: ReplyDao, private val catalog: Catalog
+    private val app: Application, private val vault: Vault, private val db: ReplyDao
 ) {
     suspend fun write(uri: Uri) = withContext(Dispatchers.IO) {
-        val json = encodeConfig(vault.profiles.first(), db.rules().first(), vault.apiKey())
+        val json = encodeConfig(vault.chat.first(), db.rules().first())
         requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(json) }
     }
 
@@ -65,13 +64,10 @@ class Backup @Inject constructor(
             }
             out.toByteArray()
         }
-        val data = restoreConfig(bytes.decodeToString(), catalog.ensureLoaded().map { it.path }.toSet())
-        try {
-            data.profiles.forEach { vault.save(Draft(it)) }
-            db.insertAll(data.rules)
-        } catch (e: Exception) {
-            withContext(NonCancellable) { data.profiles.forEach { vault.delete(it.id) } }
-            throw e
+        val data = restoreConfig(bytes.decodeToString())
+        data.chat?.let {
+            if (vault.chat.first() == null) vault.save(ChatConfig(it.endpoint, "", it.model, it.effort))
         }
+        db.insertAll(data.rules)
     }
 }

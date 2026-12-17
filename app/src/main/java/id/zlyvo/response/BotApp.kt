@@ -14,7 +14,18 @@ import javax.inject.Singleton
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class BotApp : Application()
+class BotApp : Application() {
+    @Inject lateinit var vault: Vault
+    override fun onCreate() {
+        super.onCreate()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            filesDir.resolve("collection.json").delete()
+            filesDir.resolve("collection.tmp").delete()
+            cacheDir.resolve("outbox").deleteRecursively()
+            runCatching { vault.purgeLegacy() }
+        }
+    }
+}
 
 @Module
 @InstallIn(SingletonComponent::class)

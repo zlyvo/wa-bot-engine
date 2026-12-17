@@ -4,36 +4,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateTest {
-    private val profile = Profile(id="original",name="Bot",base=SERVICE,endpoint="/api/test",
-        catalogBound=true, query="q={{args}}")
-    private val rule = Rule(id=1,keyword=".test",reply="",api=profile.id,approvedFor=profile.id)
+    private val chat = ChatConfig(apiKey="sample-test-credential", model="test-model")
+    private val rule = Rule(id=1,keyword=".test",reply="",api=chat.id,approvedFor=chat.id,trigger="STARTS_WITH")
 
-    @Test fun consentBelongsToTheSelectedProfile() {
+    @Test fun consentBelongsToEndpoint() {
         assertTrue(rule.copy(priority=10).accepts(Incoming(".test")))
         assertFalse(rule.copy(api="new").accepts(Incoming(".test")))
         assertFalse(rule.copy(approvedFor="").accepts(Incoming(".test")))
     }
 
     @Test fun privateBackupAndDisabledCopies() {
-        val json=encodeConfig(listOf(profile),listOf(rule),"sample-test-credential")
-        assertFalse(json.contains("sample-test-credential"))
-        assertFalse(json.contains(SERVICE))
-        val data=restoreConfig(json,setOf(profile.endpoint))
-        val copy=data.profiles.single()
-        val saved=data.rules.single()
-        assertNotEquals(profile.id,copy.id)
-        assertFalse(copy.enabled)
-        assertEquals(copy.id,saved.api)
+        val json = encodeConfig(chat,listOf(rule))
+        assertFalse(json.contains(chat.apiKey))
+        val data = restoreConfig(json)
+        assertEquals(chat.model, data.chat?.model)
+        val saved = data.rules.single()
         assertFalse(saved.enabled)
         assertEquals("",saved.approvedFor)
-        assertTrue(runCatching { restoreConfig(json,emptySet()) }.isFailure)
-        assertTrue(runCatching { encodeConfig(listOf(profile.copy(description="test-secret")),listOf(rule),"test-secret") }.isFailure)
+        assertThrows(Exception::class.java) { encodeConfig(chat,listOf(rule.copy(name=chat.apiKey))) }
+        val old = restoreConfig("""{"format":"wa-bot/config-1","profiles":[],"rules":[{"keyword":"hi","reply":"","api":"old"}]}""")
+        assertEquals("unlinked",old.rules.single().api)
     }
 
-    @Test fun mediaRequiresMatchingType() {
-        assertFalse(acceptsMime(emptySet(),"image/jpeg"))
-        assertFalse(acceptsMime(setOf("audio/*"),"image/jpeg"))
-        assertTrue(acceptsMime(setOf("image/*"),"image/jpeg"))
-        assertTrue(acceptsMime(setOf("application/pdf"),"application/pdf"))
+    @Test fun quoteAndPrompt() {
+        assertEquals("hello",rule.prompt(" .TeSt hello "))
+        assertEquals("> .test hello\n\nHi",quotedReply(".test\nhello","Hi"))
+        assertTrue(quotedReply("hello", "😄".repeat(5000)).length <= 4096)
     }
 }
