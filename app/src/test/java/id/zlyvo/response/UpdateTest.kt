@@ -14,14 +14,15 @@ class UpdateTest {
     }
 
     @Test fun privateBackupAndDisabledCopies() {
-        val json = encodeConfig(chat,listOf(rule))
+        val json = encodeConfig(AiSettings(listOf(chat),"shared"),listOf(rule),"password1")
         assertFalse(json.contains(chat.apiKey))
-        val data = restoreConfig(json)
-        assertEquals(chat.model, data.chat?.model)
+        val data = restoreConfig(json,"password1")
+        assertEquals(chat, data.ai?.profiles?.single())
+        assertEquals("shared", data.ai?.systemInstruction)
         val saved = data.rules.single()
         assertFalse(saved.enabled)
         assertEquals("",saved.approvedFor)
-        assertThrows(Exception::class.java) { encodeConfig(chat,listOf(rule.copy(name=chat.apiKey))) }
+        assertThrows(Exception::class.java) { restoreConfig(json,"wrong-password") }
         val old = restoreConfig("""{"format":"wa-bot/config-1","profiles":[],"rules":[{"keyword":"hi","reply":"","api":"old"}]}""")
         assertEquals("unlinked",old.rules.single().api)
     }
@@ -37,7 +38,7 @@ class UpdateTest {
         val restored = data.rules.single().copy(enabled = true)
         assertTrue(restored.accepts(Incoming("hi", group = "Friends")))
         assertFalse(restored.copy(groups = false).accepts(Incoming("hi", group = "Friends")))
-        assertFalse(encodeConfig(null, data.rules).contains("excludedGroups"))
+        assertFalse(encodeConfig(AiSettings(), data.rules,"password1").contains("excludedGroups"))
     }
 
     @Test fun contextIsBoundedAndIsolated() {

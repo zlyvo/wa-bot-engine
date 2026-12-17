@@ -93,15 +93,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screens(o: Options, selected: String?, sounds: ServiceSounds?) {
-        val accent = MaterialTheme.colorScheme.tertiary
-        val onAccent = MaterialTheme.colorScheme.onTertiary
         val nav = rememberNavController()
         val tabs = listOf(tr("Home","Beranda"),"API",tr("Rules","Aturan"),tr("Logs","Log"),tr("Settings","Setelan"))
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route ?: "0"
-        val chat by api.saved.collectAsState()
-        val ready = chat?.valid == true
-        val names = chat?.takeIf { it.valid }?.let { mapOf(it.id to "AI · " + it.model) }.orEmpty()
+        val ai by api.saved.collectAsState()
+        val chat = ai.available.firstOrNull()
+        val ready = chat != null
+        val names = ai.names()
         val rules by vm.rules.collectAsState(emptyList())
         val events by vm.events.collectAsState(emptyList())
         val history by vm.history.collectAsState(emptyList())
@@ -121,21 +120,42 @@ class MainActivity : ComponentActivity() {
         }
         fun permissions() = startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         var transfer by rememberSaveable { mutableStateOf("") }
-        fun transferFile(uri: android.net.Uri?, exporting: Boolean) {
-            if (uri == null) return
-            transfer = "busy"
-            lifecycleScope.launch {
-                transfer = try {
-                    if (exporting) { vm.backup.write(uri); "saved" }
-                    else { vm.backup.read(uri); "restored" }
-                } catch (_: Exception) { "error" }
-            }
-        }
+        var file by remember { mutableStateOf<android.net.Uri?>(null) }
+        var exporting by rememberSaveable { mutableStateOf(false) }
         val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-            transferFile(it,true)
+            exporting = true
+            file = it
         }
         val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-            transferFile(it,false)
+            exporting = false
+            file = it
+        }
+        file?.let { uri ->
+            var password by remember { mutableStateOf("") }
+            var repeatPassword by remember { mutableStateOf("") }
+            val title = if (exporting) tr("Encrypt backup","Enkripsi cadangan") else tr("Restore backup","Pulihkan cadangan")
+            AlertDialog(onDismissRequest = { file = null }, title = { Text(title) }, text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hint(if (exporting) tr("Use at least 8 characters. You need this password to restore API keys and rules.",
+                        "Gunakan minimal 8 karakter. Simpan sandi untuk memulihkan kunci API dan aturan.")
+                    else tr("Encrypted backups replace all APIs and the shared instruction, and disable existing AI rules. Leave blank only for legacy backups.",
+                        "Cadangan terenkripsi mengganti semua API dan instruksi bersama serta menonaktifkan aturan AI lama. Kosongkan hanya untuk cadangan lama."))
+                    Field(tr("Password","Kata sandi"),password,secret = true) { password = it }
+                    if (exporting) Field(tr("Repeat password","Ulangi sandi"),repeatPassword,secret = true) { repeatPassword = it }
+                }
+            }, confirmButton = {
+                Button({
+                    val secret = password
+                    file = null
+                    transfer = "busy"
+                    lifecycleScope.launch {
+                        transfer = try {
+                            if (exporting) { vm.backup.write(uri, secret); "saved" }
+                            else { vm.backup.read(uri, secret); "restored" }
+                        } catch (_: Exception) { "error" }
+                    }
+                }, enabled = !exporting || password.length >= 8 && password == repeatPassword) { Text(title) }
+            }, dismissButton = { TextButton({ file = null }) { Text(tr("Cancel","Batal")) } })
         }
         val editing = api.draft != null || editor != null
         val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -190,7 +210,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     item {
                                         ActionRow(R.drawable.line_api, if (ready) chat?.model.orEmpty() else tr("Set up AI","Atur AI"),
-                                            if (ready) "API · " + chat?.effort else tr("Connect a text model","Hubungkan model teks")) { go(1) }
+                                            if (ready) "API · " + ai.available.size else tr("Connect a text model","Hubungkan model teks")) { go(1) }
                                     }
                                     item {
                                         val active = rules.count { it.enabled && (it.api.isEmpty() || it.api in names) }
@@ -204,30 +224,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 1 -> {
-                                    item {
-                                        Surface(color = Coal, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
-                                            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                    Box(Modifier.size(42.dp).background(accent, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
-                                                        Glyph(R.drawable.line_api,24,onAccent)
-                                                    }
-                                                    Text(chat?.model?.takeIf { it.isNotBlank() } ?: tr("AI connection","Koneksi AI"),
-                                                        style = MaterialTheme.typography.titleLarge)
-                                                }
-                                                Text(chat?.let { it.endpoint + " · " + it.effort } ?:
-                                                    tr("Connect an OpenAI-compatible API for text replies.", "Gunakan API kompatibel OpenAI untuk balasan teks."),
-                                                    color = Color(0xFFDCDCDD),style=MaterialTheme.typography.bodyMedium)
-                                                Button({ api.edit(chat ?: ChatConfig()) }, Modifier.fillMaxWidth().heightIn(min=48.dp),
-                                                    colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=onAccent)) {
-                                                    Text(tr("Configure API","Atur API"),Modifier.weight(1f))
-                                                    Glyph(R.drawable.line_next)
-                                                }
-                                            }
-                                        }
-                                    }
+                                    item { ApiPriority(api, ai) }
                                     if (ready) item {
                                         ActionRow(R.drawable.line_rules,tr("Create rule","Buat aturan"),tr("Start with .ai","Mulai dengan .ai")) {
-                                            editor = Rule(keyword=".ai",reply="",trigger="STARTS_WITH",api=names.keys.single())
+                                            editor = Rule(keyword=".ai",reply="",trigger="STARTS_WITH",api="AI")
                                         }
                                     } else item {
                                         EmptyPanel(tr("Ready to connect?", "Siap terhubung?"),
@@ -301,19 +301,19 @@ class MainActivity : ComponentActivity() {
                                 } }
                                 item { Panel {
                                     Heading(tr("Configuration","Konfigurasi"))
-                                    Hint(tr("JSON includes API settings, rules and contact filters. Keep it private. API key, logs and consent are excluded.",
-                                        "JSON berisi setelan API, aturan dan filter kontak. Simpan secara pribadi. Kunci API, log dan izin tidak disertakan."))
-                                    OutlinedButton({ exporter.launch("WA-Bot-Engine-config.json") }, enabled=transfer!="busy") {
+                                    Hint(tr("Password-protected backup includes API keys, priority, shared instruction, rules and contact filters. Logs and chats are excluded.",
+                                        "Cadangan bersandi berisi kunci API, prioritas, instruksi bersama, aturan dan filter kontak. Log dan chat tidak disertakan."))
+                                    OutlinedButton({ exporter.launch("WA-Bot-Engine-config.json") }, enabled=transfer!="busy", border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                         Text(tr("Export configuration","Ekspor konfigurasi"))
                                     }
-                                    OutlinedButton({ importer.launch(arrayOf("application/json","text/plain")) }, enabled=transfer!="busy") {
+                                    OutlinedButton({ importer.launch(arrayOf("application/json","text/plain")) }, enabled=transfer!="busy", border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                         Text(tr("Import as inactive copies","Impor sebagai salinan nonaktif"))
                                     }
                                     when (transfer) {
                                         "busy" -> LinearProgressIndicator(Modifier.fillMaxWidth())
                                         "saved" -> Text(tr("Export complete","Ekspor selesai"))
                                         "restored" -> Text(tr("Imported. Review rules and API key.","Berhasil diimpor. Periksa aturan dan kunci API."))
-                                        "error" -> Text(tr("Check the file, configuration and embedded secrets.","Periksa file, konfigurasi dan data rahasia."),color=MaterialTheme.colorScheme.error)
+                                        "error" -> Text(tr("Check the file and password.","Periksa file dan kata sandi."),color=MaterialTheme.colorScheme.error)
                                     }
                                 } }
                                 item { Panel {
@@ -334,7 +334,7 @@ class MainActivity : ComponentActivity() {
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
                                         if (!exempt) Hint(tr("Select All apps → WA Bot Engine → Don’t optimize.",
                                             "Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan."))
-                                        OutlinedButton(::openBatterySettings, Modifier.testTag("batterySettings")) {
+                                        OutlinedButton(::openBatterySettings, Modifier.testTag("batterySettings"), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                             Text(if (exempt) tr("Manage battery settings","Kelola setelan baterai")
                                                 else tr("Disable battery optimization","Matikan optimasi baterai"))
                                         }

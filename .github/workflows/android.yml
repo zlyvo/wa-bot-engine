@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      artifact: ${{ steps.package.outputs.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -20,17 +22,19 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v5
-      - name: Siapkan Android SDK
+      - name: Set up Android SDK
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Uji, periksa, dan buat APK
+      - name: Run unit tests, lint and build release APK
         run: bash gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
-      - name: Siapkan APK
+      - name: Prepare release APK
         id: package
         env:
           WA_BOT_SIGNING: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WA_BOT_SIGNING || '' }}
         run: |
           input=app/build/outputs/apk/release/app-release-unsigned.apk
-          name=WA-Bot-Engine-v4.5
+          version=$(awk -F"'" '/versionName / { print $2 }' app/build.gradle)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          name="WA-Bot-Engine-v$version"
           if [ -z "$WA_BOT_SIGNING" ] || ! bash .github/sign-apk.sh "$input" "$name.apk" 2>/dev/null; then
             echo "::warning::WA_BOT_SIGNING missing or invalid. This artifact requires signing before installation."
             name="$name-unsigned"
@@ -58,11 +62,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: true
-      - name: Siapkan emulator Android
+      - name: Prepare Android emulator
         run: |
           sudo chown "$USER" /dev/kvm
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Uji Compose, parser dan Keystore
+      - name: Test Compose, notifications and Keystore
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -92,3 +96,28 @@ jobs:
             settings.png
             home-dark.png
           retention-days: 7
+
+  release:
+    needs: [build, device]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !endsWith(needs.build.outputs.artifact, '-unsigned')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+      - name: Publish verified Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NAME: ${{ needs.build.outputs.artifact }}
+        run: |
+          tag="${NAME#WA-Bot-Engine-}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists."
+            exit 0
+          fi
+          sha=$(sha256sum "$NAME.apk" | cut -d' ' -f1)
+          gh release create "$tag" "$NAME.apk" --target "$GITHUB_SHA" --title "WA Bot Engine ${tag#v}" \
+            --notes "Download $NAME.apk for Android 8.0 or later. SHA-256 $sha" --generate-notes

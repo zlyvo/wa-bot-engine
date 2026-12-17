@@ -1,6 +1,6 @@
-# WA Bot Engine 4.5
+# WA Bot Engine 4.6
 
-Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari satu layanan kompatibel OpenAI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
+Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari OpenAI-compatible, Google Gemini, atau Cloudflare Workers AI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
 
 Di beranda, ketuk + untuk membuat aturan. Ketuk angka statistik untuk memfilter log. Setelah menguji koneksi, simpan konfigurasi langsung dari panel hasil.
 
@@ -12,11 +12,14 @@ Semua layar mengizinkan tangkapan layar dan rekaman. Android dapat menampilkan p
 
 ## Instalasi
 
-Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.5, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
+Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.6, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
 
 1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
-2. Untuk balasan tetap, pilih Rules → Add rule → Local text. Untuk AI, buka API → Configure API.
-3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Kolom System instruction opsional berlaku untuk semua aturan AI dan uji koneksi. Contoh instruksi adalah “Jawab dengan ramah dalam bahasa Indonesia, maksimal tiga kalimat.” Instruksi disimpan terenkripsi dan tidak ikut diekspor. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
+2. Untuk balasan tetap, pilih Rules → Add rule → Local. Untuk AI, buka API → Add API.
+3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Kolom System instruction opsional berlaku untuk semua aturan AI dan uji koneksi. Contoh instruksi adalah “Jawab dengan ramah dalam bahasa Indonesia, maksimal tiga kalimat.” Simpan instruksi bersama di halaman API. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
+   - Gemini memakai kunci Google AI Studio dan nama model seperti `gemini-2.5-flash`.
+   - Cloudflare memakai Account ID 32 karakter, token Workers AI, dan nama model seperti `@cf/meta/llama-3.1-8b-instruct`.
+   - Seret ≡ untuk mengurutkan API. Saat ada beberapa API, bot mencoba satu per satu hingga mendapat teks. Batas tiap percobaan 30 detik, umur pesan maksimal 2 menit. Pesan dan memori dapat diteruskan ke beberapa penyedia dan dikenai biaya. Pengiriman WhatsApp hanya dicoba sekali.
 4. Pilih API → Create rule. Contoh bawaan memakai awalan `.ai`. Pilih chat pribadi, grup, dan filter kontak. Simpan untuk menghubungkan aturan ke API. Saat aturan aktif, teks yang cocok dikirim ke API tersebut.
 5. Aktifkan Service di Home. Titik berdenyut menunjukkan listener aktif. Coba kirim `.ai Apa itu Kotlin?` dari HP lain. Jika memori dan instruksi sistem kosong, hanya pertanyaannya yang dikirim. Jeda bawaan per chat 3 detik.
 
@@ -26,21 +29,19 @@ Untuk mengatur pembatasan latar belakang buka Settings → Disable battery optim
 
 - Balasan langsung berupa teks hingga 4096 karakter.
 - Versi 4.2 menghapus daftar pengecualian grup global. Grup yang dulu dikecualikan dapat menerima balasan jika sesuai dengan aturan aktif. Pilihan Groups pada setiap aturan tetap berlaku.
-- Settings → AI conversation memory menyimpan konteks terenkripsi jika diaktifkan. Maksimum 6 pasang pertanyaan dan jawaban AI yang diteruskan per percakapan, masing-masing dipotong hingga 2048 karakter, untuk 40 percakapan terbaru. Konteks berusia lebih dari 24 jam tidak digunakan dan dibersihkan saat startup atau penulisan berikutnya. Semua anggota satu grup berbagi konteks. Memori ikut dikirim pada permintaan berikutnya dan dapat menambah biaya. Nonaktifkan untuk menghapusnya. Menyimpan ulang koneksi juga menghapus memori.
+- Settings → AI conversation memory menyimpan konteks terenkripsi jika diaktifkan. Maksimum 6 pasang pertanyaan dan jawaban AI yang diteruskan per percakapan, masing-masing dipotong hingga 2048 karakter, untuk 40 percakapan terbaru. Konteks berusia lebih dari 24 jam tidak digunakan dan dibersihkan saat startup atau penulisan berikutnya. Semua anggota satu grup berbagi konteks. Memori ikut dikirim pada permintaan berikutnya dan dapat menambah biaya. Nonaktifkan untuk menghapusnya. Perubahan daftar penyedia menghapus memori. Mengubah urutan saja mempertahankannya.
 - Tanpa identitas percakapan yang cukup jelas, bot bekerja tanpa memori (MEMORY_NO_ID). Memori percakapan tidak ikut diekspor.
 - Tanpa notifikasi yang bisa dibalas, bot melewati pesan. DISPATCHED hanya berarti aksi telah diteruskan ke Android. Periksa kompatibilitas WhatsApp pada HP sendiri.
-- API key disimpan terenkripsi. Hindari memasukkan rahasia ke URL atau aturan. Ekspor menyertakan endpoint, model, effort, aturan, dan filter kontak. Simpan berkas secara pribadi. Kunci, riwayat, dan persetujuan tidak disertakan.
-- Impor membuat salinan aturan nonaktif. Konfigurasi koneksi diimpor jika belum ada koneksi. Masukkan kembali kunci dan tinjau aturan sebelum mengaktifkannya. Aturan API versi lama perlu dihubungkan ulang. Pengaturan jeda yang sudah disimpan tetap berlaku.
+- API key disimpan terenkripsi. Hindari memasukkan rahasia ke URL atau aturan. Ekspor mencakup semua kunci, prioritas API, instruksi, aturan, dan filter. Berkas dienkripsi dengan AES-GCM dan sandi minimal 8 karakter. Sandi tidak bisa dipulihkan. Simpan berkas dan sandi secara terpisah.
+- Impor terenkripsi mengganti daftar API dan instruksi, menonaktifkan aturan AI lama, serta menyalin aturan dalam keadaan nonaktif. Periksa sebelum mengaktifkan. Untuk berkas versi lama kosongkan sandi, masukkan kembali kunci dan tautkan aturan AI.
 
-## Build
+## Build and release
 
-Pemilik repositori perlu menyimpan isi berkas privat WA_BOT_SIGNING.txt satu kali di Settings → Secrets and variables → Actions → New repository secret dengan nama WA_BOT_SIGNING. Jangan unggah berkas ini ke repositori atau bagikan isinya. Simpan cadangan privat. Tanpa secret, CI hanya menghasilkan artefak unsigned yang belum bisa dipasang. Setelah secret terpasang, jalankan ulang workflow Android APK pada main.
-
-Gunakan applicationId yang sama, naikkan versionCode untuk setiap rilis, dan pertahankan kunci privat. Skrip penandatanganan memeriksa sidik sertifikat sebelum publikasi. Untuk build lokal gunakan JDK 17 dan Android SDK 35.
+Use JDK 17 and Android SDK 35. The second command requires a device or emulator.
 
 ```sh
 bash gradlew testDebugUnitTest lintDebug assembleRelease
 bash gradlew connectedDebugAndroidTest
 ```
 
-Perintah kedua memerlukan emulator atau perangkat Android.
+The Android APK workflow tests pushes to main and pull requests. Increment versionCode and versionName for each release. Configure WA_BOT_SIGNING as a private GitHub Actions secret for signing. Keep a private backup and never commit this secret. Only a signed build with the expected certificate can be published automatically after both test jobs pass. Unsigned artifacts cannot be installed directly.

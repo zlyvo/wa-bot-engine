@@ -30,13 +30,13 @@ class AndroidFlowTest {
         ui.onNodeWithText("Service").assertIsDisplayed()
         ui.onNodeWithText("Auto reply").assertDoesNotExist()
         click("API")
-        click("Configure API")
+        ui.onNodeWithText("System instruction (optional)").assertExists()
+        click("Add API")
         ui.onNodeWithText("API key").performTextInput("key")
         ui.runOnIdle {
             assertEquals(0, ui.activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
         ui.onNodeWithText("Model").performTextInput("sample")
-        ui.onNodeWithText("System instruction (optional)").performScrollTo().performTextInput("Be concise")
         ui.onNodeWithText("Test connection").performScrollTo().assertIsEnabled()
         ui.onNodeWithText("Save").assertIsEnabled()
         click("Close")
@@ -141,14 +141,33 @@ class AndroidFlowTest {
         }
     }
 
+    @Test fun reorderApis() {
+        val vault = Vault(ui.activity.application)
+        val first = ChatConfig(model = "first", apiKey = "test")
+        val second = first.copy(model = "second")
+        val settings = AiSettings(listOf(first, second), "shared")
+        try {
+            runBlocking { vault.save(settings) }
+            click("API")
+            ui.waitUntil(10000) { ui.onAllNodesWithTag("handle0").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("handle0").performTouchInput {
+                swipe(center, center.copy(y = center.y + height * 1.8f), 600)
+            }
+            ui.waitUntil(10000) {
+                runBlocking { vault.settings.first() } == settings.copy(profiles = listOf(second, first))
+            }
+        } finally { runBlocking { vault.save(null) } }
+    }
+
     @Test fun consentSurvivesEditing() {
         val db = ReplyDatabase.open(ui.activity)
         val vault = Vault(ui.activity.application)
         val p = ChatConfig(model="test-model",apiKey="sample-key")
         val rule = Rule(name="Saved rule",keyword=".consent",reply="",api=p.id,approvedFor=p.id)
-        runBlocking { vault.save(p); db.save(rule) }
+        runBlocking { vault.save(AiSettings(listOf(p))); db.save(rule) }
         try {
             click("API")
+            ui.onNodeWithTag("page1").performScrollToNode(hasText("Create rule"))
             click("Create rule")
             ui.onNodeWithText("Save").assertIsEnabled()
             ui.onNodeWithText("I agree to send matching data to this API").assertDoesNotExist()
@@ -162,7 +181,7 @@ class AndroidFlowTest {
             click("Close")
         } finally {
             runBlocking {
-                db.rules().first().filter { it.api==p.id }.forEach { db.delete(it) }
+                db.rules().first().filter { it.keyword==rule.keyword }.forEach { db.delete(it) }
                 vault.save(null)
             }
         }
@@ -170,10 +189,10 @@ class AndroidFlowTest {
 
     @Test fun keystoreRoundTrip() {
         val vault = Vault(ui.activity.application)
-        val chat = ChatConfig(model="test-model",apiKey="sample-key",systemInstruction="Be concise")
+        val chat = AiSettings(listOf(ChatConfig(model="test-model",apiKey="sample-key")), "Be concise")
         runBlocking {
             vault.save(chat)
-            assertEquals(chat, vault.chat.first())
+            assertEquals(chat, vault.settings.first())
             val turn = Turn("previous","reply",System.currentTimeMillis())
             vault.remember("a",turn,chat)
             vault.purgeLegacy()
@@ -181,9 +200,9 @@ class AndroidFlowTest {
             assertTrue(vault.recall("b").isEmpty())
             vault.clearMemory()
             assertTrue(vault.recall("a").isEmpty())
-            assertEquals(chat, vault.chat.first())
+            assertEquals(chat, vault.settings.first())
             vault.save(null)
-            assertNull(vault.chat.first())
+            assertEquals(AiSettings(), vault.settings.first())
         }
     }
 

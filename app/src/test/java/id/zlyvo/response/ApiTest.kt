@@ -80,6 +80,5 @@ class ApiTest {
         assertEquals(3,body(responses).getValue("input").jsonArray.size)
         assertFalse("instructions" in body(responses.copy(systemInstruction="  ")))
         assertEquals(3,body(chat.copy(systemInstruction="  ")).getValue("messages").jsonArray.size)
-        assertFalse(encodeConfig(c,emptyList()).contains("Answer briefly"))
     }
 }

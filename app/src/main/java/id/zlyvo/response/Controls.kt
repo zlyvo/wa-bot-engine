@@ -53,7 +53,7 @@ fun Trigger.title() = tr(listOf("Exact","Starts with","Ends with","Contains","Re
 
 @Composable
 fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, save: (Rule) -> Unit) {
-    var r by remember(rule) { mutableStateOf(rule) }
+    var r by remember(rule) { mutableStateOf(if (rule.api in profiles) rule.copy(api = "AI") else rule) }
     val regexOk = r.mode != Trigger.REGEX || runCatching { com.google.re2j.Pattern.compile(r.keyword) }.isSuccess
     val valid = regexOk && (r.keyword.isNotBlank() || r.mode == Trigger.ALL_MESSAGES) &&
         (r.personal || r.groups) && (if (r.api.isBlank()) r.reply.isNotBlank() else r.api in profiles)
@@ -73,13 +73,14 @@ fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, sa
                 else Text(tr("Matches every allowed message","Semua pesan yang diizinkan akan diproses"), color=MaterialTheme.colorScheme.error)
                 if (!regexOk) Text(tr("Invalid RE2 pattern","Pola RE2 tidak valid"))
                 Toggle(tr("Case sensitive","Peka huruf besar"),r.sensitive) { r=r.copy(sensitive=it) }
-                val choices = mapOf("" to tr("Local text","Teks lokal")) + profiles
+                val choices = mapOf("" to tr("Local","Lokal"), "AI" to "AI")
                 Pick(tr("Reply","Balasan"),choices[r.api] ?: tr("Relink required","Hubungkan ulang"),choices.values.toList()) {
                     r=r.copy(api=choices.keys.elementAt(it))
                 }
                 if (r.api.isEmpty()) Field(tr("Reply text","Teks balasan"),r.reply,true) { r=r.copy(reply=it) }
-                else Hint(tr("Saving links this rule to the selected API. Matching messages are sent there when enabled.",
-                    "Menyimpan akan menautkan aturan ke API pilihan. Saat aktif, pesan yang cocok dikirim ke API itu."))
+                else if (profiles.isEmpty()) Hint(tr("Add an API first.", "Tambahkan API dahulu."))
+                else Hint(tr("Matching messages and enabled memory may be sent to each API in priority order.",
+                    "Pesan yang cocok dan memori aktif dapat dikirim ke tiap API sesuai urutan."))
             }
             Panel {
                 Heading(tr("Audience","Penerima"))

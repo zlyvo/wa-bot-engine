@@ -46,13 +46,14 @@ class Vault @Inject constructor(app: Application) {
         return cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
     }
 
-    val chat = store.data.map { prefs ->
-        prefs[config]?.let { Json.decodeFromString<ChatConfig>(decrypt(config.name, it)) }
+    val settings = store.data.map { prefs ->
+        prefs[config]?.let { decodeSettings(decrypt(config.name, it)) } ?: AiSettings()
     }.flowOn(Dispatchers.IO)
 
-    suspend fun save(value: ChatConfig?) = withContext(Dispatchers.IO) {
+    suspend fun save(value: AiSettings?) = withContext(Dispatchers.IO) {
         store.edit {
-            it.clear()
+            val old = it[config]?.let { raw -> decodeSettings(decrypt(config.name, raw)) }
+            if (old == null || value == null || old.profiles.toSet() != value.profiles.toSet()) it.clear()
             if (value != null) it[config] = encrypt(config.name, Json.encodeToString(value))
         }
         Unit
@@ -68,9 +69,9 @@ class Vault @Inject constructor(app: Application) {
         decode(store.data.first()).recent(System.currentTimeMillis())[id].orEmpty()
     }
 
-    suspend fun remember(id: String, turn: Turn, expected: ChatConfig) = withContext(Dispatchers.IO) {
+    suspend fun remember(id: String, turn: Turn, expected: AiSettings) = withContext(Dispatchers.IO) {
         store.edit { prefs ->
-            val current = prefs[config]?.let { Json.decodeFromString<ChatConfig>(decrypt(config.name, it)) }
+            val current = prefs[config]?.let { decodeSettings(decrypt(config.name, it)) } ?: AiSettings()
             if (current == expected) {
                 val next = decode(prefs).append(id, turn)
                 prefs[history] = encrypt(history.name, Json.encodeToString(next))

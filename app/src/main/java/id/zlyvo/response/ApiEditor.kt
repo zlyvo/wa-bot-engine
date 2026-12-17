@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
-    val saved by vm.saved.collectAsState()
     var remove by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     FullEditor({ vm.edit(null) }, tr("AI connection","Koneksi AI"), { vm.submit(value) }, value.valid && !vm.busy) {
@@ -17,6 +16,20 @@ fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Panel {
                 Heading(tr("Connection","Koneksi"))
+                Pick(tr("Provider","Penyedia"), value.provider.label, Provider.entries.map { it.label }) {
+                    val provider = Provider.entries[it]
+                    if (provider != value.provider) vm.edit(when (provider) {
+                        Provider.OPENAI -> ChatConfig()
+                        Provider.GEMINI -> ChatConfig(provider = provider, endpoint = "", model = "gemini-2.5-flash")
+                        Provider.CLOUDFLARE -> ChatConfig(provider = provider, endpoint = "", model = "@cf/meta/llama-3.1-8b-instruct")
+                    })
+                }
+                if (value.provider == Provider.CLOUDFLARE) {
+                    Field("Account ID", value.account) { vm.edit(value.copy(account = it.trim(), apiKey = "")) }
+                    Hint(tr("Use the 32-character account ID and a Workers AI API token.",
+                        "Gunakan ID akun 32 karakter dan token API Workers AI."))
+                }
+                if (value.provider == Provider.OPENAI) {
                 Field("Endpoint", value.endpoint) {
                     val next = value.copy(endpoint = it.trim())
                     val keep = runCatching { next.id == value.id }.getOrDefault(false)
@@ -24,27 +37,26 @@ fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
                 }
                 Hint(tr("HTTPS · /v1/chat/completions or /v1/responses. Changing the endpoint clears the key.",
                     "HTTPS · /v1/chat/completions atau /v1/responses. Ganti endpoint akan mengosongkan kunci."))
+                }
                 Field("API key", value.apiKey, secret = true) { vm.edit(value.copy(apiKey = it.trim())) }
             }
             Panel {
                 Heading(tr("Response preferences","Preferensi balasan"))
                 Field("Model", value.model) { vm.edit(value.copy(model = it.trim())) }
-                Pick("Effort", value.effort, efforts) { vm.edit(value.copy(effort = efforts[it])) }
-                Field(tr("System instruction (optional)", "Instruksi sistem (opsional)"),
-                    value.systemInstruction, multi = true) { vm.edit(value.copy(systemInstruction = it)) }
-                Hint(tr("Applies to every AI request, including tests. Example: Reply briefly in English. Excluded from exports.",
-                    "Berlaku untuk semua permintaan AI, termasuk tes. Contoh: Jawab singkat dalam bahasa Indonesia. Tidak ikut diekspor."))
+                if (value.provider == Provider.OPENAI) Pick("Effort", value.effort, efforts) { vm.edit(value.copy(effort = efforts[it])) }
+                Hint(tr("All AI rules can use this API, including chat history when memory is on.",
+                    "Semua aturan AI dapat memakai API ini beserta riwayat chat jika memori aktif."))
             }
             Panel {
-                Hint(tr("Auto uses the model default. Test sends “Reply with OK” and may incur charges.",
-                    "Auto memakai bawaan model. Tes mengirim “Reply with OK” dan bisa dikenai biaya."))
+                Hint(tr("Test sends “Reply with OK” and may incur charges.",
+                    "Tes mengirim “Reply with OK” dan bisa dikenai biaya."))
                 Button({ testing = true; vm.submit(value, test = true) }, Modifier.fillMaxWidth().heightIn(min=48.dp), enabled = value.valid && !vm.busy) {
                     Text(tr("Test connection","Uji koneksi"))
                 }
                 if (!testing && vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!testing && vm.tested == false) Text(tr("Failed. Check settings and connection.","Gagal. Periksa setelan dan koneksi.") +
                     (if (vm.status > 0) " HTTP " + vm.status else ""), color = MaterialTheme.colorScheme.error)
-                if (saved != null) TextButton({ remove = true }, enabled = !vm.busy) {
+                if (vm.index >= 0) TextButton({ remove = true }, enabled = !vm.busy) {
                     Text(tr("Remove connection","Hapus koneksi"), color = MaterialTheme.colorScheme.error)
                 }
             }

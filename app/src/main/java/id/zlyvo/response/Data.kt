@@ -56,6 +56,12 @@ data class ReplyGuard(@PrimaryKey val id: String, val time: Long)
 
 @Dao
 interface ReplyDao {
+    @Query("UPDATE Rule SET api='AI', approvedFor='AI' WHERE api=:old AND approvedFor=:old")
+    suspend fun upgradeLink(old: String)
+
+    @Query("UPDATE Rule SET enabled=0, approvedFor='' WHERE api <> ''")
+    suspend fun unlinkAi()
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(event: Event): Long
 

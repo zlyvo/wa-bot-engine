@@ -75,7 +75,7 @@ fun AccentPicker(selected: String?, select: (String) -> Unit) {
             }
         }
     }
-    OutlinedButton({ editing = true }, Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+    OutlinedButton({ editing = true }, Modifier.fillMaxWidth().heightIn(min=48.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Box(Modifier.size(20.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant,CircleShape).background(current,CircleShape))
         Spacer(Modifier.width(10.dp))
         Text(tr("Custom color","Warna kustom"))

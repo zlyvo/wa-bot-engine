@@ -112,8 +112,8 @@ class ReplyService : NotificationListenerService() {
     private suspend fun handle(item: Envelope, config: Options) {
         val rules = dao.rules().first()
         val matches = rules.filter { it.accepts(item.input) }
-        val chat = if (matches.any { it.api.isNotEmpty() }) vault.chat.first()?.takeIf { it.valid } else null
-        val rule = matches.firstOrNull { it.api.isEmpty() || it.api == chat?.id } ?: return
+        val chat = if (matches.any { it.api.isNotEmpty() }) vault.settings.first() else null
+        val rule = matches.firstOrNull { it.api.isEmpty() || it.api in chat?.names().orEmpty() } ?: return
         val draft = chat.takeIf { rule.api.isNotEmpty() }
         val now = System.currentTimeMillis()
         if (!isFresh(item.input.timestamp, now)) return log("EXPIRED", rule)
@@ -126,7 +126,7 @@ class ReplyService : NotificationListenerService() {
         suspend fun dispatch(text: String): Boolean {
             currentCoroutineContext().ensureActive()
             if (!Live.connected.value || options.first() != config ||
-                (draft != null && vault.chat.first() != draft) || dao.rules().first().none { it == rule }) {
+                (draft != null && vault.settings.first() != draft) || dao.rules().first().none { it == rule }) {
                 log("CANCELLED", rule)
                 return false
             }
@@ -142,21 +142,27 @@ class ReplyService : NotificationListenerService() {
             dispatch(rule.reply)
             return
         }
-        if (options.first() != config || !Live.connected.value || vault.chat.first() != draft ||
+        if (options.first() != config || !Live.connected.value || vault.settings.first() != draft ||
             dao.rules().first().none { it == rule }) return log("CANCELLED", rule)
         val prompt = rule.prompt(item.input.text)
-        val memoryId = item.memoryId?.takeIf { config.memory }?.let { digest(draft.id, it) }
+        val memoryId = item.memoryId?.takeIf { config.memory }?.let { digest("AI", it) }
         if (config.memory && memoryId == null) log("MEMORY_NO_ID", rule)
         val previous = memoryId?.let { vault.recall(it) }.orEmpty()
         currentCoroutineContext().ensureActive()
-        log("FETCHING_API", rule)
-        val text = try {
-            http.fetch(draft, prompt, previous)
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            if (e is ApiFailure) log("HTTP " + e.status, rule)
-            return log("API_ERROR", rule, System.currentTimeMillis() - now)
-        }
+        val text = draft.firstReply({ index, error ->
+            val reason = if (error is ApiFailure) "HTTP " + error.status else "FAILED"
+            log("API #${index + 1} $reason", rule)
+        }) { profile ->
+            currentCoroutineContext().ensureActive()
+            if (!isFresh(item.input.timestamp, System.currentTimeMillis()) ||
+                !Live.connected.value || options.first() != config || vault.settings.first() != draft ||
+                dao.rules().first().none { it == rule }) return log("CANCELLED", rule)
+            log("FETCHING_API", rule)
+            if (draft.available.size == 1) http.fetch(profile, prompt, previous)
+            else withTimeoutOrNull(30_000L) { http.fetch(profile, prompt, previous) }
+                ?: throw java.io.IOException("Timeout")
+        } ?: return log("API_ERROR", rule, System.currentTimeMillis() - now)
+        if (!isFresh(item.input.timestamp, System.currentTimeMillis())) return log("EXPIRED", rule)
         log("API_OK", rule, System.currentTimeMillis() - now)
         if (dispatch(text) && memoryId != null && options.first().memory) {
             vault.remember(memoryId, Turn(limitedText(prompt, 2048), limitedText(text, 2048), System.currentTimeMillis()), draft)

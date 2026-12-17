@@ -27,15 +27,59 @@ internal suspend fun <T> Call.awaitBody(read: (Response) -> T): T = suspendCance
 
 val efforts = listOf("auto", "none", "minimal", "low", "medium", "high", "xhigh")
 
+enum class Provider(val label: String) {
+    OPENAI("OpenAI-compatible"), GEMINI("Google Gemini"), CLOUDFLARE("Cloudflare Workers AI")
+}
+
+@Serializable
+data class AiSettings(val profiles: List<ChatConfig> = emptyList(), val systemInstruction: String = "") {
+    val available get() = profiles.filter { it.valid }
+    fun names() = available.takeIf { it.isNotEmpty() }?.let { list ->
+        list.associate { it.id to "AI" } + ("AI" to "AI")
+    }.orEmpty()
+
+    suspend inline fun firstReply(onFailure: (Int, Exception) -> Unit,
+                           fetch: (ChatConfig) -> String): String? {
+        for ((index, profile) in available.withIndex()) {
+            try {
+                return fetch(profile.copy(systemInstruction = systemInstruction)).ifBlank { throw IOException() }
+            } catch (e: CancellationException) { throw e }
+            catch (e: IOException) { onFailure(index, e) }
+            catch (e: IllegalArgumentException) { onFailure(index, e) }
+        }
+        return null
+    }
+}
+
+fun decodeSettings(raw: String): AiSettings {
+    val obj = Json.parseToJsonElement(raw).jsonObject
+    if ("profiles" in obj || "endpoint" !in obj && "model" !in obj && "apiKey" !in obj)
+        return Json.decodeFromJsonElement<AiSettings>(obj)
+    val old = Json.decodeFromJsonElement<ChatConfig>(obj)
+    return AiSettings(listOf(old.copy(systemInstruction = "")), old.systemInstruction)
+}
+
 @Serializable
 data class ChatConfig(
     val endpoint: String = "https://api.openai.com/v1/chat/completions",
     val apiKey: String = "",
     val model: String = "",
     val effort: String = "auto",
-    val systemInstruction: String = ""
+    val systemInstruction: String = "",
+    val provider: Provider = Provider.OPENAI,
+    val account: String = ""
 ) {
     fun url(): HttpUrl {
+        if (provider == Provider.GEMINI) {
+            val name = model.removePrefix("models/")
+            require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")))
+            return "https://generativelanguage.googleapis.com/v1beta/models/$name:generateContent".toHttpUrl()
+        }
+        if (provider == Provider.CLOUDFLARE) {
+            require(account.matches(Regex("[a-fA-F0-9]{32}")))
+            require(model.split('/').all { it.matches(Regex("[@A-Za-z0-9_-][A-Za-z0-9._@:-]*")) })
+            return "https://api.cloudflare.com/client/v4/accounts/$account/ai/run/$model".toHttpUrl()
+        }
         require(endpoint.startsWith("https://") && endpoint.none { it.isWhitespace() || it == '\\' })
         val parsed = endpoint.trimEnd('/').toHttpUrl()
         require(parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null)
@@ -56,9 +100,20 @@ data class ChatConfig(
 fun chatRequest(chat: ChatConfig, prompt: String, history: List<Turn> = emptyList()): Request {
     require(chat.valid && prompt.isNotBlank())
     val url = chat.url()
-    val body = buildJsonObject {
-        put("model", chat.model)
-        val responses = url.encodedPath.endsWith("/responses")
+    val gemini = chat.provider == Provider.GEMINI
+    val body = if (gemini) buildJsonObject {
+        fun part(text: String) = buildJsonArray { addJsonObject { put("text", text) } }
+        if (chat.systemInstruction.isNotBlank()) putJsonObject("systemInstruction") {
+            put("parts", part(chat.systemInstruction))
+        }
+        putJsonArray("contents") {
+            fun message(role: String, text: String) = addJsonObject { put("role", role); put("parts", part(text)) }
+            history.forEach { message("user", it.prompt); message("model", it.answer) }
+            message("user", prompt)
+        }
+    } else buildJsonObject {
+        if (chat.provider == Provider.OPENAI) put("model", chat.model)
+        val responses = chat.provider == Provider.OPENAI && url.encodedPath.endsWith("/responses")
         val instruction = chat.systemInstruction.takeIf { it.isNotBlank() }
         val messages = buildJsonArray {
             if (!responses && instruction != null) {
@@ -76,10 +131,12 @@ fun chatRequest(chat: ChatConfig, prompt: String, history: List<Turn> = emptyLis
             if (chat.effort != "auto") putJsonObject("reasoning") { put("effort", chat.effort) }
         } else {
             put("messages", messages)
-            if (chat.effort != "auto") put("reasoning_effort", chat.effort)
+            if (chat.provider == Provider.OPENAI && chat.effort != "auto") put("reasoning_effort", chat.effort)
         }
     }
-    return Request.Builder().url(url).header("Authorization", "Bearer " + chat.apiKey)
+    return Request.Builder().url(url).apply {
+        if (gemini) header("x-goog-api-key", chat.apiKey) else header("Authorization", "Bearer " + chat.apiKey)
+    }
         .post(body.toString().toRequestBody("application/json".toMediaType())).build()
 }
 
@@ -91,7 +148,15 @@ private fun JsonElement?.parts(type: String) = (this as? JsonArray).orEmpty().ma
 }
 
 fun assistantText(raw: String): String {
-    val root = Json.parseToJsonElement(raw).jsonObject
+    val envelope = Json.parseToJsonElement(raw).jsonObject
+    if (envelope["success"] == JsonPrimitive(false)) throw IOException()
+    val root = envelope["result"] as? JsonObject ?: envelope
+    val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val parts = (candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray
+    val gemini = parts.orEmpty().mapNotNull {
+        val part = it as? JsonObject
+        if (part?.get("thought") == JsonPrimitive(true)) null else part?.get("text").stringValue()
+    }.joinToString("")
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
     val content = (choice?.get("message") as? JsonObject)?.get("content")
     val output = (root["output"] as? JsonArray).orEmpty().flatMap {
@@ -99,7 +164,7 @@ fun assistantText(raw: String): String {
         if (item?.get("type").stringValue() == "message" && item?.get("role").stringValue() in listOf(null,"assistant"))
             item?.get("content").parts("output_text") else emptyList()
     }
-    return listOf(content.stringValue(), content.parts("text").joinToString("\n"),
+    return listOf(gemini, root["response"].stringValue(), content.stringValue(), content.parts("text").joinToString("\n"),
         root["output_text"].stringValue(), output.joinToString("\n"))
         .firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) } ?: throw IOException("No text")
 }
