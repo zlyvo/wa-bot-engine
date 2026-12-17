@@ -28,6 +28,7 @@ class AndroidFlowTest {
         click("Configure API")
         ui.onNodeWithText("API key").performTextInput("key")
         ui.onNodeWithText("Model").performTextInput("sample")
+        ui.onNodeWithText("System instruction (optional)").performScrollTo().performTextInput("Be concise")
         ui.onNodeWithText("Test connection").performScrollTo().assertIsEnabled()
         ui.onNodeWithText("Save").assertIsEnabled()
         click("Close")
@@ -41,6 +42,8 @@ class AndroidFlowTest {
         click("Settings")
         ui.waitUntil(6000) { ui.onAllNodesWithTag("page4").fetchSemanticsNodes().isNotEmpty() }
         val settings = ui.onNodeWithTag("page4")
+        settings.performScrollToNode(hasTestTag("batterySettings"))
+        ui.onNodeWithTag("batterySettings").performScrollTo().assertIsDisplayed().assertHasClickAction()
         settings.performScrollToNode(hasText("Erase all data"))
         ui.onNodeWithText("Erase all data").performScrollTo().assertIsDisplayed()
         settings.performScrollToNode(hasText("Export configuration"))
@@ -79,7 +82,7 @@ class AndroidFlowTest {
 
     @Test fun keystoreRoundTrip() {
         val vault = Vault(ui.activity.application)
-        val chat = ChatConfig(model="test-model",apiKey="sample-key")
+        val chat = ChatConfig(model="test-model",apiKey="sample-key",systemInstruction="Be concise")
         runBlocking {
             vault.save(chat)
             assertEquals(chat, vault.chat.first())

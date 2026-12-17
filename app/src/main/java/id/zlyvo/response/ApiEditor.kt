@@ -25,6 +25,10 @@ fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
                 Field("API key", value.apiKey, secret = true) { vm.edit(value.copy(apiKey = it.trim())) }
                 Field("Model", value.model) { vm.edit(value.copy(model = it.trim())) }
                 Pick("Effort", value.effort, efforts) { vm.edit(value.copy(effort = efforts[it])) }
+                Field(tr("System instruction (optional)", "Instruksi sistem (opsional)"),
+                    value.systemInstruction, multi = true) { vm.edit(value.copy(systemInstruction = it)) }
+                Hint(tr("Applies to every AI request, including tests. Example: Reply briefly in English. Excluded from exports.",
+                    "Berlaku untuk semua permintaan AI, termasuk tes. Contoh: Jawab singkat dalam bahasa Indonesia. Tidak ikut diekspor."))
                 Hint(tr("Auto uses the model default. Test sends “Reply with OK” and may incur charges.",
                     "Auto memakai bawaan model. Tes mengirim “Reply with OK” dan bisa dikenai biaya."))
                 OutlinedButton({ vm.submit(value, test = true) }, enabled = value.valid && !vm.busy) {

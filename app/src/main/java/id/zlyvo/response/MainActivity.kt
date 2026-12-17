@@ -44,8 +44,29 @@ class MainActivity : ComponentActivity() {
     private val api by viewModels<ApiViewModel>()
     private var granted by mutableStateOf(false)
 
+    private var exempt by mutableStateOf(false)
+
+    private fun openBatterySettings() {
+        val screens = listOf(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in screens) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: android.content.ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                continue
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        exempt = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         granted = packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
     }
 
@@ -270,8 +291,13 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Concurrency","Paralel"),o.parallel.toString(),(1..5).map { it.toString() }) { limits(o.copy(parallel=it+1)) }
                                         val days=listOf(1,3,7,14,30)
                                         Pick(tr("Log retention (days)","Retensi log (hari)"),o.days.toString(),days.map { it.toString() }) { limits(o.copy(days=days[it])) }
-                                        val exempt = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
+                                        if (!exempt) Hint(tr("Select All apps → WA Bot Engine → Don’t optimize.",
+                                            "Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan."))
+                                        OutlinedButton(::openBatterySettings, Modifier.testTag("batterySettings")) {
+                                            Text(if (exempt) tr("Manage battery settings","Kelola setelan baterai")
+                                                else tr("Disable battery optimization","Matikan optimasi baterai"))
+                                        }
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
                                         Hint("WA Bot Engine · 4.1")

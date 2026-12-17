@@ -32,7 +32,8 @@ data class ChatConfig(
     val endpoint: String = "https://api.openai.com/v1/chat/completions",
     val apiKey: String = "",
     val model: String = "",
-    val effort: String = "auto"
+    val effort: String = "auto",
+    val systemInstruction: String = ""
 ) {
     fun url(): HttpUrl {
         require(endpoint.startsWith("https://") && endpoint.none { it.isWhitespace() || it == '\\' })
@@ -57,14 +58,20 @@ fun chatRequest(chat: ChatConfig, prompt: String, history: List<Turn> = emptyLis
     val url = chat.url()
     val body = buildJsonObject {
         put("model", chat.model)
+        val responses = url.encodedPath.endsWith("/responses")
+        val instruction = chat.systemInstruction.takeIf { it.isNotBlank() }
         val messages = buildJsonArray {
+            if (!responses && instruction != null) {
+                addJsonObject { put("role", "system"); put("content", instruction) }
+            }
             history.forEach { turn ->
                 addJsonObject { put("role", "user"); put("content", turn.prompt) }
                 addJsonObject { put("role", "assistant"); put("content", turn.answer) }
             }
             addJsonObject { put("role", "user"); put("content", prompt) }
         }
-        if (url.encodedPath.endsWith("/responses")) {
+        if (responses) {
+            if (instruction != null) put("instructions", instruction)
             if (history.isEmpty()) put("input", prompt) else put("input", messages)
             if (chat.effort != "auto") putJsonObject("reasoning") { put("effort", chat.effort) }
         } else {

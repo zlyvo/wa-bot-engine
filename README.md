@@ -8,9 +8,11 @@ Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor 
 
 1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
 2. Untuk balasan tetap, pilih Rules → Add rule → Local text. Untuk AI, buka API → Configure API.
-3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
+3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Kolom System instruction opsional berlaku untuk semua aturan AI dan uji koneksi. Contoh instruksi adalah “Jawab dengan ramah dalam bahasa Indonesia, maksimal tiga kalimat.” Instruksi disimpan terenkripsi dan tidak ikut diekspor. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
 4. Pilih API → Create rule. Contoh bawaan memakai awalan `.ai`. Pilih chat pribadi, grup, dan filter kontak. Setujui pengiriman teks yang cocok lalu simpan aturan.
 5. Aktifkan Auto reply di Home. Titik berdenyut menunjukkan listener aktif. Coba kirim `.ai Apa itu Kotlin?` dari HP lain. Hanya pertanyaannya dikirim ke API. Jeda bawaan per chat 3 detik.
+
+Untuk mengatur pembatasan latar belakang buka Settings → Disable battery optimization. Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan. Nama menu berbeda antarperangkat. Status diperbarui saat kembali ke aplikasi. Menonaktifkan optimasi bisa meningkatkan penggunaan baterai.
 
 ## Batasan dan privasi
 

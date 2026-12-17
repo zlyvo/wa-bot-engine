@@ -64,4 +64,22 @@ class ApiTest {
             assertEquals(listOf("previous","answer","next"),sequence.map { it.jsonObject.getValue("content").jsonPrimitive.content })
         }
     }
+
+    @Test fun optionalInstructionPrecedesHistory() {
+        fun body(c: ChatConfig): JsonObject {
+            val buf = okio.Buffer()
+            chatRequest(c, "next", listOf(Turn("before", "reply", 0))).body!!.writeTo(buf)
+            return Json.parseToJsonElement(buf.readUtf8()).jsonObject
+        }
+        val c = chat.copy(systemInstruction = "Answer briefly.\nUse Indonesian.")
+        val messages = body(c).getValue("messages").jsonArray
+        assertEquals(JsonPrimitive("system"), messages.first().jsonObject["role"])
+        assertEquals(JsonPrimitive(c.systemInstruction), messages.first().jsonObject["content"])
+        val responses = c.copy(endpoint = chat.endpoint + "/responses")
+        assertEquals(JsonPrimitive(c.systemInstruction), body(responses)["instructions"])
+        assertEquals(3,body(responses).getValue("input").jsonArray.size)
+        assertFalse("instructions" in body(responses.copy(systemInstruction="  ")))
+        assertEquals(3,body(chat.copy(systemInstruction="  ")).getValue("messages").jsonArray.size)
+        assertFalse(encodeConfig(c,emptyList()).contains("Answer briefly"))
+    }
 }
