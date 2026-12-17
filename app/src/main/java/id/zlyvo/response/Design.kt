@@ -6,8 +6,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
@@ -28,7 +26,7 @@ private val titles = FontFamily(
     Font(R.font.stack_sans_notch_semibold, FontWeight.SemiBold), Font(R.font.stack_sans_notch_bold, FontWeight.Bold))
 
 private val type = Typography().let {
-    it.copy(headlineMedium = it.headlineMedium.copy(fontFamily = titles, fontWeight = FontWeight.Bold),
+    it.copy(headlineMedium = it.headlineMedium.copy(fontFamily = titles, fontSize = 31.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold),
         headlineSmall = it.headlineSmall.copy(fontFamily = titles, fontWeight = FontWeight.Bold),
         titleLarge = it.titleLarge.copy(fontFamily = titles, fontWeight = FontWeight.Bold),
         titleMedium = it.titleMedium.copy(fontFamily = titles, fontWeight = FontWeight.SemiBold),
@@ -40,11 +38,20 @@ private val type = Typography().let {
 @Composable
 fun AppTheme(o: Options, content: @Composable () -> Unit) {
     val dark = o.theme == 2 || o.theme == 0 && isSystemInDarkTheme()
-    val ink = if (dark) Color.White else Color(0xFF212529)
-    val paper = if (dark) Color(0xFF1C1C1E) else Color.White
-    val bg = if (dark) Color(0xFF101010) else Color(0xFFF0F2F5)
-    val line = if (dark) Color(0xFF343437) else Color(0xFFDEE2E6)
-    val subtle = if (dark) Color(0xFFBBBBBE) else Color(0xFF59616A)
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window
+        if (window != null) {
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+        }
+    }
+    val ink = if (dark) Color.White else Color(0xFF19191B)
+    val paper = if (dark) Color(0xFF242426) else Color(0xFFF4F4F2)
+    val bg = if (dark) Color(0xFF101010) else Color(0xFFFFFFFF)
+    val line = if (dark) Color(0xFF343437) else Color(0xFFE5E5E2)
+    val subtle = if (dark) Color(0xFFBBBBBE) else Color(0xFF606064)
     val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = ink, onPrimary = bg, primaryContainer = line, onPrimaryContainer = ink,
         secondaryContainer = line, onSecondaryContainer = ink, secondary = ink, onSecondary = bg,
@@ -53,31 +60,15 @@ fun AppTheme(o: Options, content: @Composable () -> Unit) {
         surfaceContainerHigh = paper, surfaceContainerHighest = line, surfaceContainerLow = paper,
         outline = subtle, outlineVariant = line, surfaceTint = Color.Transparent)
     CompositionLocalProvider(LocalId provides o.indonesian) {
-        MaterialTheme(colorScheme = colors, shapes = Shapes(RoundedCornerShape(4.dp),RoundedCornerShape(6.dp),
-            RoundedCornerShape(8.dp),RoundedCornerShape(10.dp),RoundedCornerShape(14.dp)), typography = type, content = content)
-    }
-}
-
-@Composable fun Modifier.grid(): Modifier {
-    val dot = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
-    return drawBehind {
-        val space = 18.dp.toPx()
-        var y = space/2
-        while (y < size.height) {
-            var x = space/2
-            while (x < size.width) {
-                drawCircle(dot, 0.85.dp.toPx(), Offset(x,y))
-                x += space
-            }
-            y += space
-        }
+        MaterialTheme(colorScheme = colors, shapes = Shapes(RoundedCornerShape(8.dp),RoundedCornerShape(14.dp),
+            RoundedCornerShape(18.dp),RoundedCornerShape(24.dp),RoundedCornerShape(32.dp)), typography = type, content = content)
     }
 }
 
 @Composable
 fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    Surface(shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

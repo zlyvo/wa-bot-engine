@@ -1,7 +1,6 @@
 package id.zlyvo.response
 
 import android.content.Intent
-import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +19,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -83,7 +81,6 @@ class MainActivity : ComponentActivity() {
     private fun Screens(o: Options) {
         val nav = rememberNavController()
         val tabs = listOf(tr("Home","Beranda"),"API",tr("Rules","Aturan"),tr("Logs","Log"),tr("Settings","Setelan"))
-        val icons = listOf(Icons.Default.Home, Icons.Default.Build, Icons.AutoMirrored.Filled.List, Icons.Default.DateRange, Icons.Default.Settings)
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route ?: "0"
         val chat by api.saved.collectAsState()
@@ -129,86 +126,91 @@ class MainActivity : ComponentActivity() {
                 .fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("mainScreen"),
             contentWindowInsets = WindowInsets(0,0,0,0),
             bottomBar = {
-            if (!keyboard)
-            NavigationBar(windowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.surface) {
-                tabs.forEachIndexed { i, label ->
-                    NavigationBarItem(current == i.toString(), { go(i) }, { Icon(icons[i],label) },
-                        label = { Text(label, maxLines = 1, softWrap = false,
-                            style = MaterialTheme.typography.labelSmall) })
-                }
-            }
+                if (!keyboard) TabBar(tabs, current, ::go)
         }) { inset ->
-            NavHost(nav,"0",Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset).grid()) {
+            NavHost(nav,"0",Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset)) {
                 tabs.indices.forEach { i ->
                     composable(i.toString()) {
-                        LazyColumn(Modifier.fillMaxSize().testTag("page$i"), contentPadding = PaddingValues(16.dp),
+                        LazyColumn(Modifier.fillMaxSize().testTag("page$i"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             item {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     if (i == 0) Icon(painterResource(R.drawable.bot_mark),null,
-                                        Modifier.size(44.dp).clip(MaterialTheme.shapes.extraLarge)
-                                            .background(Color(0xFF101010)).padding(9.dp),
-                                        tint = Color.White)
-                                    Text(if (i == 0) "WA Bot Engine" else tabs[i], style = MaterialTheme.typography.headlineMedium)
+                                        Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(Coal).padding(8.dp), tint = Color.White)
+                                    Text(if (i == 0) "WA Bot Engine" else tabs[i], Modifier.weight(1f),
+                                        style = if (i == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                                    if (i == 0) IconButton({ editor = Rule(keyword="", reply="") },
+                                        colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                        Icon(Icons.Default.Add, tr("Quick rule","Aturan baru"))
+                                    }
                                 }
                             }
                             when (i) {
                                 0 -> {
-                                    item { Panel {
-                                        Toggle("Service", o.active, vm::activate)
-                                        ServiceStatus(o, granted, connected, queued)
-                                        if (!granted) {
-                                            Hint(tr("Android grants access to notifications. Only WhatsApp and Business are processed.",
-                                                "Android memberi akses notifikasi. Hanya WhatsApp dan Business yang diproses."))
-                                            Button({ permissions() }) { Text(tr("Allow notifications","Izinkan akses notifikasi")) }
-                                        }
-                                        if (!ready) OutlinedButton({ go(1) }) { Text(tr("Set up AI","Atur AI")) }
-                                    } }
+                                    item { Courier() }
+                                    item { ServicePanel(o, granted, connected, queued, vm::activate, ::permissions) { go(4) } }
                                     item {
-                                        Panel {
-                                            Heading(tr("Activity","Aktivitas") + " · ${o.days} " + tr("days","hari"))
-                                            val stats = counts.associate { it.status to it.total }
-                                            val metrics = listOf(tr("Incoming","Masuk") to "INCOMING", tr("Matched","Cocok") to "MATCH",
-                                                tr("Dispatched","Diteruskan") to "DISPATCHED", tr("API errors","API gagal") to "API_ERROR")
-                                            metrics.chunked(2).forEach { pair ->
-                                                Row {
-                                                    pair.forEach { (label, status) ->
-                                                        Column(Modifier.weight(1f)) {
-                                                            Text((stats[status] ?: 0).toString(), style = MaterialTheme.typography.headlineMedium)
-                                                            Hint(label)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            HorizontalDivider()
-                                            Text("API · ${names.size}     ${tabs[2]} · ${rules.count { it.enabled && (it.api.isEmpty() || it.api in names) }}     ${tr("Queue","Antrean")} · $queued")
-                                            events.firstOrNull()?.let { Hint("${it.status}  ${it.command}") }
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Metrics(counts.associate { it.status to it.total }, o.days) { filter = it; go(3) }
                                         }
+                                    }
+                                    item {
+                                        ActionRow(R.drawable.line_api, if (ready) chat?.model.orEmpty() else tr("Set up AI","Atur AI"),
+                                            if (ready) "API · " + chat?.effort else tr("Connect a text model","Hubungkan model teks")) { go(1) }
+                                    }
+                                    item {
+                                        val active = rules.count { it.enabled && (it.api.isEmpty() || it.api in names) }
+                                        ActionRow(R.drawable.line_rules, tr("Active rules","Aturan aktif") + " · " + active,
+                                            tr("Queue","Antrean") + " · " + queued) { go(2) }
+                                    }
+                                    events.firstOrNull()?.let { e ->
+                                        item { ActionRow(R.drawable.line_logs, tr("Latest event","Aktivitas terakhir"), e.status + "  " + e.command) {
+                                            filter = ""; go(3)
+                                        } }
                                     }
                                 }
                                 1 -> {
-                                    item { Panel {
-                                        Heading("AI")
-                                        Hint(tr("OpenAI-compatible · Text replies only", "Kompatibel OpenAI · Hanya balasan teks"))
-                                        chat?.let { Text(it.model + " · " + it.effort); Hint(it.endpoint) }
-                                        Button({ api.edit(chat ?: ChatConfig()) }) {
-                                            Text(tr("Configure API","Atur API"))
+                                    item {
+                                        Surface(color = Coal, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
+                                            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                    Box(Modifier.size(42.dp).background(Lime, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
+                                                        Glyph(R.drawable.line_api,24,Coal)
+                                                    }
+                                                    Text(chat?.model?.takeIf { it.isNotBlank() } ?: tr("AI connection","Koneksi AI"),
+                                                        style = MaterialTheme.typography.titleLarge)
+                                                }
+                                                Text(chat?.let { it.endpoint + " · " + it.effort } ?:
+                                                    tr("Connect an OpenAI-compatible API for text replies.", "Gunakan API kompatibel OpenAI untuk balasan teks."),
+                                                    color = Color(0xFFDCDCDD),style=MaterialTheme.typography.bodyMedium)
+                                                Button({ api.edit(chat ?: ChatConfig()) }, Modifier.fillMaxWidth().heightIn(min=48.dp),
+                                                    colors=ButtonDefaults.buttonColors(containerColor=Lime,contentColor=Coal)) {
+                                                    Text(tr("Configure API","Atur API"),Modifier.weight(1f))
+                                                    Glyph(R.drawable.line_next)
+                                                }
+                                            }
                                         }
-                                        if (ready) OutlinedButton({
+                                    }
+                                    if (ready) item {
+                                        ActionRow(R.drawable.line_rules,tr("Create rule","Buat aturan"),tr("Start with .ai","Mulai dengan .ai")) {
                                             editor = Rule(keyword=".ai",reply="",trigger="STARTS_WITH",api=names.keys.single())
-                                        }) { Text(tr("Create rule","Buat aturan")) }
-                                    } }
-                                    items(rules.filter { it.api in names }) { r ->
-                                        TextButton({ editor=r }) {
-                                            Text(tr("Edit rule","Ubah aturan") + " · " + r.name.ifBlank { r.keyword })
                                         }
+                                    } else item {
+                                        EmptyPanel(tr("Ready to connect?", "Siap terhubung?"),
+                                            tr("Set up your model, test the connection, then link a rule.",
+                                                "Atur model, uji koneksi, lalu hubungkan aturan."))
+                                    }
+                                    items(rules.filter { it.api in names }) { r ->
+                                        ActionRow(R.drawable.line_rules,tr("Edit rule","Ubah aturan") + " · " + r.name.ifBlank { r.keyword },r.keyword) { editor = r }
                                     }
                                 }
                                 2 -> {
-                                    item { Button({ editor = Rule(keyword="",reply="") },Modifier.fillMaxWidth()) {
+                                    item { Button({ editor = Rule(keyword="",reply="") },Modifier.fillMaxWidth().heightIn(min=50.dp)) {
                                         Text(tr("Add rule","Tambah aturan"))
                                     } }
-                                    if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or connect AI.","Buat balasan lokal atau hubungkan AI.")) } }
+                                    if (rules.isEmpty()) item { EmptyPanel(tr("No rules yet","Belum ada aturan"),
+                                        tr("Choose a trigger and a local or AI reply.","Pilih pemicu dan balasan lokal atau AI.")) }
                                     items(rules,key={it.id}) { r -> Panel {
                                         Toggle(r.name.ifBlank { r.keyword }, r.enabled && (r.api.isEmpty() || r.api in names)) {
                                             if (it && (r.approvedFor != r.api || r.api.isNotEmpty() && r.api !in names)) editor=r else vm.save(r.copy(enabled=it))
@@ -228,8 +230,17 @@ class MainActivity : ComponentActivity() {
                                         "${fmt.format(Date(it.time))} · ${it.status}\n${it.command} ${names[it.api].orEmpty()}" +
                                             if (it.duration>0) " · ${it.duration} ms" else ""
                                     }.filter { it.contains(filter,true) }
-                                    if (lines.isEmpty()) item { Hint(tr("No matching events","Tidak ada aktivitas yang cocok")) }
-                                    items(lines) { line -> Panel { Text(line) } }
+                                    if (lines.isEmpty()) item { EmptyPanel(tr("No matching events","Tidak ada aktivitas yang cocok"),
+                                        if (filter.isBlank()) tr("Your bot’s activity will appear here.","Aktivitas bot akan tampil di sini.")
+                                        else tr("Try a different search.","Coba pencarian lain.")) }
+                                    items(lines) { line -> Panel {
+                                        val top = line.substringBefore("\n")
+                                        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Glyph(R.drawable.line_logs)
+                                            Heading(top.substringAfter(" · "))
+                                        }
+                                        Hint(top.substringBefore(" · ") + "  " + line.substringAfter("\n").trim())
+                                    } }
                                     if (filter.isBlank() && history.isNotEmpty()) {
                                         item { Heading(tr("Reply history","Riwayat balasan")) }
                                         items(history) { h -> Panel {
@@ -271,6 +282,7 @@ class MainActivity : ComponentActivity() {
                                 } }
                                 item { Panel {
                                     fun limits(next: Options) { lifecycleScope.launch { applyLimits(next) } }
+                                    Heading(tr("Messaging","Pesan"))
                                         Toggle("WhatsApp",o.regular) { limits(o.copy(regular=it)) }
                                         Toggle("WhatsApp Business",o.business) { limits(o.copy(business=it)) }
                                         var seconds by remember(o.seconds) { mutableStateOf(o.seconds.toString()) }
@@ -280,6 +292,9 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Concurrency","Paralel"),o.parallel.toString(),(1..5).map { it.toString() }) { limits(o.copy(parallel=it+1)) }
                                         val days=listOf(1,3,7,14,30)
                                         Pick(tr("Log retention (days)","Retensi log (hari)"),o.days.toString(),days.map { it.toString() }) { limits(o.copy(days=days[it])) }
+                                } }
+                                item { Panel {
+                                        Heading(tr("Device access","Akses perangkat"))
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
                                         if (!exempt) Hint(tr("Select All apps → WA Bot Engine → Don’t optimize.",
                                             "Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan."))
@@ -289,7 +304,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 4.2")
+                                        Hint("WA Bot Engine · 4.3")
                                     } }
                                 }
                             }
@@ -305,38 +320,4 @@ class MainActivity : ComponentActivity() {
             getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
         }
     }
-}
-
-@Composable
-private fun ServiceStatus(o: Options, granted: Boolean, connected: Boolean, queued: Int) {
-    val running = o.active && granted && connected && (o.regular || o.business)
-    val label = when {
-        !o.active -> tr("Service off","Layanan nonaktif")
-        !granted -> tr("Notification access needed","Perlu akses notifikasi")
-        !connected -> tr("Listener disconnected","Listener terputus")
-        !o.regular && !o.business -> tr("Select a WhatsApp app","Pilih aplikasi WhatsApp")
-        queued > 0 -> tr("Processing messages","Memproses pesan")
-        else -> tr("Service active","Layanan aktif")
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (running) {
-            val pulse = rememberInfiniteTransition(label = "service")
-            val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
-            Canvas(Modifier.size(24.dp)) {
-                val green = Color(0xFF20B981)
-                drawCircle(green.copy(alpha = 0.5f * (1 - phase)), (5 + 7 * phase).dp.toPx())
-                drawCircle(green, 4.dp.toPx())
-            }
-        } else {
-            val color = MaterialTheme.colorScheme.onSurfaceVariant
-            Canvas(Modifier.size(24.dp)) { drawCircle(color, 4.dp.toPx()) }
-        }
-        Text(label, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable fun Confirm(title: String, dismiss: () -> Unit, accept: () -> Unit) {
-    AlertDialog(onDismissRequest=dismiss,title={ Text(title) },
-        confirmButton={ TextButton(accept) { Text(tr("Delete","Hapus")) } },
-        dismissButton={ TextButton(dismiss) { Text(tr("Cancel","Batal")) } })
 }

@@ -64,6 +64,18 @@ class AndroidFlowTest {
         click("English")
     }
 
+    @Test fun openMetricAndQuickRule() {
+        ui.onNodeWithTag("page0").performScrollToNode(hasText("Incoming"))
+        ui.onNodeWithText("Incoming").performScrollTo().performClick()
+        ui.waitUntil(8000) { ui.onAllNodesWithText("INCOMING").fetchSemanticsNodes().isNotEmpty() }
+        click("Home")
+        ui.waitUntil(8000) { ui.onAllNodesWithTag("page0").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("page0").performScrollToIndex(0)
+        ui.onNodeWithContentDescription("Quick rule").performClick()
+        ui.onNodeWithText("Rule name").assertExists()
+        click("Close")
+    }
+
     @Test fun consentSurvivesEditing() {
         val db = ReplyDatabase.open(ui.activity)
         val vault = Vault(ui.activity.application)

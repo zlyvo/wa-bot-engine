@@ -1,4 +1,4 @@
-# WA Bot Engine 4.2
+# WA Bot Engine 4.3
 
 NotificationAdapter memfilter paket dan notifikasi ringkasan. ReplyService mencatat sidik pesan di Room, mengurutkan antrean per percakapan, lalu memeriksa aturan, izin pengguna, prioritas, dan jeda. Perubahan status layanan membatalkan antrean. PendingIntent hanya berada di memori.
 

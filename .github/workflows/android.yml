@@ -30,7 +30,7 @@ jobs:
           WA_BOT_SIGNING: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WA_BOT_SIGNING || '' }}
         run: |
           input=app/build/outputs/apk/release/app-release-unsigned.apk
-          name=WA-Bot-Engine-v4.2
+          name=WA-Bot-Engine-v4.3
           if [ -z "$WA_BOT_SIGNING" ] || ! bash .github/sign-apk.sh "$input" "$name.apk" 2>/dev/null; then
             echo "::warning::WA_BOT_SIGNING missing or invalid. This artifact requires signing before installation."
             name="$name-unsigned"
@@ -72,3 +72,23 @@ jobs:
             adb shell wm size 720x1280
             adb shell wm density 320
             bash gradlew connectedDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell wm size 810x1800
+            adb shell am start -S -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb exec-out screencap -p > home.png
+            adb shell input tap 243 1640
+            sleep 1
+            adb exec-out screencap -p > api.png
+            adb shell cmd uimode night yes
+            adb shell am start -S -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb exec-out screencap -p > home-dark.png
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Android-preview
+          path: |
+            home.png
+            api.png
+            home-dark.png
+          retention-days: 7

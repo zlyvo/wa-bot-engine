@@ -1,0 +1,184 @@
+package id.zlyvo.response
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+val Lime = Color(0xFFB8F45B)
+val Coal = Color(0xFF19191B)
+
+@Composable
+fun Glyph(id: Int, size: Int = 20, color: Color = LocalContentColor.current) {
+    Icon(painterResource(id), null, Modifier.size(size.dp), tint = color)
+}
+
+@Composable
+fun TabBar(tabs: List<String>, current: String, select: (Int) -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    val icons = listOf(R.drawable.line_home, R.drawable.line_api, R.drawable.line_rules,
+        R.drawable.line_logs, R.drawable.line_settings)
+    Column {
+        HorizontalDivider(color = palette.outlineVariant)
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 5.dp)) {
+            tabs.forEachIndexed { index, label ->
+                val active = current == index.toString()
+                Column(Modifier.weight(1f).selectable(active, role = Role.Tab) { select(index) }
+                    .padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(36.dp).background(if (active) palette.primary else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Glyph(icons[index], 19, if (active) palette.onPrimary else palette.onSurfaceVariant)
+                    }
+                    Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = if (active) palette.onSurface else palette.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Courier() {
+    Box(Modifier.fillMaxWidth().heightIn(max = 154.dp).aspectRatio(300f/146), contentAlignment = Alignment.Center) {
+        if (MaterialTheme.colorScheme.background.luminance() < .5f) {
+            Box(Modifier.fillMaxHeight(.96f).aspectRatio(1f).background(Color(0xFFDBE5C9), CircleShape))
+        }
+        Image(painterResource(R.drawable.courier), null, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, activate: (Boolean) -> Unit,
+                 permissions: () -> Unit, settings: () -> Unit) {
+    val running = o.active && granted && connected && (o.regular || o.business)
+    val status = when {
+        !o.active -> tr("Service off","Layanan nonaktif")
+        !granted -> tr("Notification access needed","Perlu akses notifikasi")
+        !connected -> tr("Listener disconnected","Listener terputus")
+        !o.regular && !o.business -> tr("Select a WhatsApp app","Pilih aplikasi WhatsApp")
+        queued > 0 -> tr("Processing messages","Memproses pesan")
+        else -> tr("Service active","Layanan aktif")
+    }
+    Surface(color = Coal, contentColor = Color.White, shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp,Color(0xFF333336))) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Service", style = MaterialTheme.typography.titleLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (running) {
+                            val pulse = rememberInfiniteTransition(label = "service")
+                            val phase by pulse.animateFloat(0f,1f,infiniteRepeatable(tween(1500, easing = LinearEasing)),label="pulse")
+                            Canvas(Modifier.size(16.dp)) {
+                                drawCircle(Lime.copy(alpha = 0.6f * (1-phase)), (4 + phase * 4).dp.toPx())
+                                drawCircle(Lime, 3.dp.toPx())
+                            }
+                        } else Box(Modifier.padding(3.dp).size(8.dp).background(Color(0xFFA6A6AC),CircleShape))
+                        Text(status, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDDDDDE))
+                    }
+                }
+                Switch(o.active, activate, Modifier.semantics { contentDescription = "Service" }, colors = SwitchDefaults.colors(checkedTrackColor = Lime,
+                    checkedThumbColor = Coal, uncheckedTrackColor = Color(0xFF535359),
+                    uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
+            }
+            if (!granted || (!o.regular && !o.business) || (o.active && !connected)) {
+                Spacer(Modifier.height(12.dp))
+                if (!granted) {
+                    Text(tr("Only WhatsApp and WhatsApp Business notifications are processed.",
+                        "Hanya notifikasi WhatsApp dan WhatsApp Business yang diproses."),
+                        color = Color(0xFFDDDDDE), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                }
+                val chooseApp = granted && !o.regular && !o.business
+                Button(if (chooseApp) settings else permissions, Modifier.fillMaxWidth().heightIn(min=46.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Coal)) {
+                    Text(when {
+                        chooseApp -> tr("Select apps","Pilih aplikasi")
+                        granted -> tr("Notification access","Akses notifikasi")
+                        else -> tr("Allow notifications","Izinkan akses notifikasi")
+                    }, Modifier.weight(1f))
+                    Glyph(R.drawable.line_next)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Metrics(stats: Map<String, Int>, days: Int, open: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Activity","Aktivitas"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        Hint("$days " + tr("days","hari"))
+    }
+    val labels = listOf(tr("Incoming","Masuk"), tr("Matched","Cocok"),
+        tr("Dispatched","Diteruskan"),tr("API errors","API gagal"))
+    val keys = listOf("INCOMING","MATCH","DISPATCHED","API_ERROR")
+    val icons = listOf(R.drawable.line_inbox,R.drawable.line_match,R.drawable.line_send,R.drawable.line_warning)
+    keys.indices.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pair.forEach { i ->
+                val key = keys[i]
+                val palette = MaterialTheme.colorScheme
+                Surface(onClick = { open(key) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (i == 0) palette.primary else palette.surface,
+                    contentColor = if (i == 0) palette.onPrimary else palette.onSurface) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(26.dp).background(if (i == 0) Lime else palette.background,
+                                MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
+                                Glyph(icons[i],16,if(i == 0) Coal else palette.onSurface)
+                            }
+                            Text(labels[i], style = MaterialTheme.typography.labelLarge)
+                        }
+                        Text((stats[key] ?: 0).toString(), style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActionRow(icon: Int, title: String, detail: String, click: () -> Unit) {
+    Surface(onClick = click, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.background,CircleShape),contentAlignment=Alignment.Center) {
+                Glyph(icon)
+            }
+            Column(Modifier.weight(1f)) {
+                Heading(title)
+                if (detail.isNotBlank()) Hint(detail)
+            }
+            Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape),contentAlignment=Alignment.Center) {
+                Glyph(R.drawable.line_next,17, MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyPanel(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical=24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(210.dp)) { Courier() }
+        Text(title,style = MaterialTheme.typography.titleLarge)
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}

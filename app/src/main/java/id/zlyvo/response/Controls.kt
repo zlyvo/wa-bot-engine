@@ -13,6 +13,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun Field(label: String, value: String, multi: Boolean = false, secret: Boolean = false, set: (String) -> Unit) {
     OutlinedTextField(value, set, Modifier.fillMaxWidth(), label = { Text(label) },
+        shape = MaterialTheme.shapes.small,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.background,
+            unfocusedContainerColor = MaterialTheme.colorScheme.background,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
         singleLine = !multi, minLines = if (multi) 2 else 1, maxLines = if (multi) 8 else 1,
         keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
@@ -30,7 +35,9 @@ fun Toggle(label: String, checked: Boolean, set: (Boolean) -> Unit) {
 fun Pick(label: String, value: String, choices: List<String>, set: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+        FilledTonalButton({ open = true }, Modifier.fillMaxWidth().heightIn(min=48.dp),
+            shape = MaterialTheme.shapes.small, colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground)) {
             Text("$label · $value  ▾", Modifier.weight(1f))
         }
         DropdownMenu(open, { open = false }) {
