@@ -149,7 +149,7 @@ fun AboutPanel() {
             catch (_: ActivityNotFoundException) { true }
         }, Modifier.fillMaxWidth().heightIn(min=48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary)) {
-            Text("neoxr.eu", Modifier.weight(1f))
+            Text("Visit", Modifier.weight(1f))
             Glyph(R.drawable.line_next)
         }
         if (failed) Hint(tr("Open https://neoxr.eu in a browser.","Buka https://neoxr.eu di browser."))

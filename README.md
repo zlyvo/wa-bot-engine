@@ -10,7 +10,7 @@ Create rules for fixed replies or connect AI models. The app reads WhatsApp noti
 
 ## Getting started
 
-1. Install the signed APK from [Releases](https://github.com/zlyvo/wa-bot-engine/releases/latest). The signed 4.7 release can update 4.6 in place. Skip artifacts labeled **unsigned**.
+1. Install the signed APK from [Releases](https://github.com/zlyvo/wa-bot-engine/releases/latest). The signed 4.8 release can update 4.7 in place. Skip artifacts labeled **unsigned**.
 2. Open **Home** and grant notification access. Allow WhatsApp to show message previews and reply actions.
 3. Open **Rules → Add rule**. Choose a trigger, such as **Exact** with the word `hours`. Choose **Local** and enter your reply, or configure an AI connection first.
 4. Choose private chats, groups, or both. Select a **Reply to** option and save.
@@ -29,7 +29,7 @@ Each rule has one audience. In groups, filters apply to the sender. Replies are 
 | Except contact | Identified senders outside the exclusion list |
 | Only contact | Senders matching the specified list |
 
-Separate names or phone numbers with commas or new lines. WhatsApp may omit phone numbers. **Contact list** requests Android contacts access and checks the sender locally. Without permission, that rule is skipped. When a number is unavailable, a unique matching contact name can qualify. Display names can be impersonated. Avoid using these filters to share confidential information.
+For **Only contact** or **Except contact**, grant Contacts permission and select one or more entries from your phone. Search by name or number and tap **Done**, then save the rule. The selection stores names and numbers with the rule. Existing manual lists still work. WhatsApp may omit phone numbers. **Contact list** requests Android contacts access and checks the sender locally. Without permission, that rule is skipped. When a number is unavailable, a unique matching contact name can qualify. Display names can be impersonated. Avoid using these filters to share confidential information.
 
 ## AI connections
 

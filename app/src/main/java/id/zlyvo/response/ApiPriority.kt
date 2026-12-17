@@ -22,7 +22,7 @@ fun ApiPriority(vm: ApiViewModel, settings: AiSettings) {
     val profiles = settings.profiles
     var instruction by remember(settings.systemInstruction) { mutableStateOf(settings.systemInstruction) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button({ vm.start() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !vm.busy) {
+        Button({ vm.start() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(tr("Add API","Tambah API"))
         }
         Hint(tr("Tap a model to edit. Drag ≡ to set priority. Disabled APIs are skipped. If an API fails, the next one receives the same prompt and any enabled memory.",

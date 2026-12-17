@@ -1,5 +1,6 @@
 package id.zlyvo.response
 
+import androidx.activity.compose.setContent
 import android.app.Notification
 import android.os.Process
 import android.service.notification.StatusBarNotification
@@ -46,10 +47,10 @@ class AndroidFlowTest {
         ui.onNodeWithText("Everyone").performScrollTo().assertIsSelected()
         ui.onNodeWithText("Only contact").performScrollTo().performClick()
         ui.onNodeWithText("Everyone").assertIsNotSelected()
-        ui.onNodeWithText("Allowed names or numbers").performScrollTo().performTextInput("Anna")
+        ui.onNodeWithText("Choose contacts").performScrollTo().assertHasClickAction()
         ui.onNodeWithText("Except contact").performScrollTo().performClick()
         ui.onNodeWithText("Only contact").assertIsNotSelected()
-        ui.onNodeWithText("Excluded names or numbers").performScrollTo().assertExists()
+        ui.onNodeWithText("Exclude contacts").performScrollTo().assertExists()
         ui.onNodeWithText("Priority").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Cooldown (seconds, 0 = default)").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Save").assertIsDisplayed()
@@ -99,7 +100,7 @@ class AndroidFlowTest {
         ui.onNodeWithContentDescription("Lime").performClick()
         page.performScrollToNode(hasText("About"))
         ui.onNodeWithText("Version " + BuildConfig.VERSION_NAME).performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("neoxr.eu").performScrollTo().assertHasClickAction()
+        ui.onNodeWithText("Visit").performScrollTo().assertHasClickAction()
     }
 
     @Test fun customAccentAndWatermark() {
@@ -148,6 +149,22 @@ class AndroidFlowTest {
         }
     }
 
+    @Test fun chooseMultipleContacts() {
+        val rows = listOf(contactRow("Anna","08123456",null), contactRow("Bob","08234567",null))
+        var result = emptyList<String>()
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                ContactDialog("Choose contacts", rows, emptyList(), false, {}) { result = it }
+            }
+        }
+        ui.onNodeWithText("Anna").performClick()
+        ui.onNodeWithText("Search contacts").performTextInput("0823")
+        ui.onNodeWithText("Anna").assertDoesNotExist()
+        ui.onNodeWithText("Bob").performClick()
+        ui.onNodeWithText("Done (2)").performClick()
+        ui.runOnIdle { assertEquals(rows, result) }
+    }
+
     @Test fun reorderApis() {
         val vault = Vault(ui.activity.application)
         val first = ChatConfig(model = "first", apiKey = "test")
@@ -164,6 +181,7 @@ class AndroidFlowTest {
                 runBlocking { vault.settings.first() } == settings.copy(profiles = listOf(second, first))
             }
             ui.onNodeWithTag("apiSwitch0").assertIsOn().performClick()
+            ui.onNodeWithText("Add API").assertIsEnabled()
             ui.waitUntil(10000) { runBlocking { vault.settings.first() }.available == listOf(first) }
             ui.onNodeWithTag("apiSwitch0").assertIsOff()
         } finally { runBlocking { vault.save(null) } }

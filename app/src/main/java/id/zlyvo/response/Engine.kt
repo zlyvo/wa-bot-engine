@@ -48,11 +48,7 @@ fun String.phoneDigits(): String? {
 fun Rule.accepts(input: Incoming, inContacts: () -> Boolean = { false }): Boolean {
     if (!enabled || api != approvedFor || (api.isEmpty() && reply.isBlank())) return false
     if (input.isGroup && !groups || !input.isGroup && !personal) return false
-    fun listed(list: String) = list.split(',', '\n').any {
-        val value = it.trim()
-        value.isNotEmpty() && (input.sender.trim().equals(value, true) || input.phone == value ||
-            value.phoneDigits()?.let { it == (input.phone.ifBlank { input.sender }).phoneDigits() } == true)
-    }
+    fun listed(list: String) = contactEntries(list).any { matchesContact(it, input) }
     if ((deny.isNotBlank() || allow.isNotBlank() || savedContacts) &&
         input.sender.isBlank() && input.phone.isBlank()) return false
     if (listed(deny) || allow.isNotBlank() && !listed(allow)) return false

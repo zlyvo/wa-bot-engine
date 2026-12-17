@@ -5,11 +5,19 @@ import androidx.lifecycle.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
 class ApiViewModel @Inject constructor(private val vault: Vault, private val engine: HttpEngine, private val db: ReplyDao) : ViewModel() {
     val saved = vault.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AiSettings())
+    // Keep list edits visible while DataStore finishes earlier writes.
+    var pending by mutableStateOf<AiSettings?>(null)
+        private set
+    private val current get() = pending ?: saved.value
+    private val writes = Mutex()
+    private var revision = 0L
     var draft by mutableStateOf<ChatConfig?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -26,40 +34,46 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
     fun start(position: Int = -1) {
         if (busy) return
         index = position
-        edit(saved.value.profiles.getOrNull(position) ?: ChatConfig())
+        edit(current.profiles.getOrNull(position) ?: ChatConfig())
     }
 
     fun setEnabled(position: Int, enabled: Boolean) {
-        val current = saved.value
         val list = current.profiles.toMutableList()
         list[position] = list[position].copy(enabled = enabled)
         persist(current.copy(profiles = list))
     }
 
     fun move(from: Int, to: Int) {
-        val list = saved.value.profiles.toMutableList()
+        val list = current.profiles.toMutableList()
         if (from !in list.indices || to !in list.indices || from == to) return
         list.add(to, list.removeAt(from))
-        persist(saved.value.copy(profiles = list))
+        persist(current.copy(profiles = list))
     }
 
-    fun instruction(text: String) = persist(saved.value.copy(systemInstruction = text))
+    fun instruction(text: String) = persist(current.copy(systemInstruction = text))
 
-    private fun persist(next: AiSettings) {
+    private fun persist(next: AiSettings, fromEditor: Boolean = false) {
         if (busy) return
-        busy = true
+        val before = current
+        val ticket = ++revision
+        pending = next
+        if (fromEditor) busy = true
         tested = null
-        val before = saved.value
-        job = viewModelScope.launch {
+        viewModelScope.launch {
             try {
-                check(vault.settings.first() == before)
-                before.profiles.filter { it.valid }.forEach { db.upgradeLink(it.id) }
-                vault.save(next)
-                saved.first { it == next }
-                draft = null
+                writes.withLock {
+                    check(vault.settings.first() == before)
+                    if (fromEditor) before.profiles.filter { it.valid }.forEach { db.upgradeLink(it.id) }
+                    vault.save(next)
+                    saved.first { it == next }
+                }
+                if (fromEditor) draft = null
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { tested = false }
-            finally { busy = false }
+            catch (_: Exception) { if (ticket == revision) tested = false }
+            finally {
+                if (ticket == revision) pending = null
+                if (fromEditor) busy = false
+            }
         }
     }
 
@@ -74,13 +88,13 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
     fun submit(value: ChatConfig?, test: Boolean = false) {
         if (busy) return
         if (!test) {
-            val list = saved.value.profiles.toMutableList()
+            val list = current.profiles.toMutableList()
             when {
                 value == null -> list.removeAt(index)
                 index < 0 -> list.add(value)
                 else -> list[index] = value
             }
-            persist(saved.value.copy(profiles = list))
+            persist(current.copy(profiles = list), fromEditor = true)
             return
         }
         busy = true
@@ -88,7 +102,7 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         status = 0
         job = viewModelScope.launch {
             try {
-                val profile = requireNotNull(value).copy(systemInstruction = saved.value.systemInstruction)
+                val profile = requireNotNull(value).copy(systemInstruction = current.systemInstruction)
                 engine.fetch(profile, "Reply with OK")
                 tested = true
             } catch (e: CancellationException) { throw e }

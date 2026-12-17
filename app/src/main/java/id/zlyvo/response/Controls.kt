@@ -97,12 +97,9 @@ fun RuleEditor(rule: Rule, profiles: Map<String,String>, dismiss: () -> Unit, sa
                 Toggle(tr("Groups","Grup"),r.groups) { r=r.copy(groups=it) }
                 AudiencePicker(audience) { audience = it }
                 if (audience == Audience.ONLY)
-                    Field(tr("Allowed names or numbers","Nama atau nomor yang diizinkan"),r.allow,true) { r=r.copy(allow=it) }
+                    ContactSelection(r.allow, excluded = false) { r = r.copy(allow = it) }
                 if (audience == Audience.EXCEPT || audience == Audience.ONLY && rule.allow.isNotBlank() && rule.deny.isNotBlank())
-                    Field(tr("Excluded names or numbers","Nama atau nomor yang dikecualikan"),r.deny,true) { r=r.copy(deny=it) }
-                if (audience == Audience.EXCEPT || audience == Audience.ONLY)
-                    Hint(tr("Separate with commas or new lines. Numbers may be missing and names can overlap.",
-                        "Pisahkan dengan koma atau baris baru. Nomor bisa tidak tersedia dan nama bisa sama."))
+                    ContactSelection(r.deny, excluded = true) { r = r.copy(deny = it) }
                 Field(tr("Priority","Prioritas"),r.priority.toString()) { r=r.copy(priority=it.toIntOrNull() ?: 0) }
                 Field(tr("Cooldown (seconds, 0 = default)","Jeda (detik, 0 = bawaan)"),r.cooldown.toString()) {
                     r=r.copy(cooldown=(it.toIntOrNull() ?: 0).coerceIn(0,86400))

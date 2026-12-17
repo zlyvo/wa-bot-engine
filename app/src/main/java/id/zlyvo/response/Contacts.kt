@@ -1,6 +1,14 @@
 package id.zlyvo.response
 
 import android.Manifest
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -68,4 +76,95 @@ fun AudiencePicker(selected: Audience, select: (Audience) -> Unit) {
             Text(tr("Allow contacts to use this rule","Izinkan akses kontak untuk aturan ini"))
         }
     }
+}
+
+private suspend fun Context.phoneBook(): List<String> = withContext(Dispatchers.IO) {
+    val rows = linkedSetOf<String>()
+    val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER)
+    checkNotNull(contentResolver.query(Phone.CONTENT_URI, columns, null, null,
+        Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")).use { cursor ->
+        while (cursor.moveToNext()) {
+            ensureActive()
+            val number = cursor.getString(1) ?: continue
+            if (number.phoneDigits() != null)
+                rows.add(contactRow(cursor.getString(0).orEmpty(), number, cursor.getString(2)))
+        }
+    }
+    rows.toList()
+}
+
+@Composable
+fun ContactSelection(raw: String, excluded: Boolean, onChange: (String) -> Unit) {
+    val context = LocalContext.current
+    val selected = remember(raw) { contactEntries(raw) }
+    var open by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        denied = !it
+        open = it
+    }
+    val title = if (excluded) tr("Exclude contacts","Kecualikan kontak") else tr("Choose contacts","Pilih kontak")
+    Button({
+        if (context.hasContacts()) { denied = false; open = true }
+        else permission.launch(Manifest.permission.READ_CONTACTS)
+    }, Modifier.fillMaxWidth()) { Text(title) }
+    if (denied) Hint(tr("Allow Contacts in Android app permissions to choose contacts.",
+        "Izinkan akses Kontak di izin aplikasi Android untuk memilih kontak."))
+    if (selected.isNotEmpty()) {
+        Hint(selected.size.toString() + tr(" selected"," dipilih") + " · " +
+            selected.take(3).joinToString { it.substringBefore('\t') } + if (selected.size > 3) "…" else "")
+        TextButton({ onChange("") }) { Text(tr("Clear selection","Hapus pilihan")) }
+    }
+    if (open) {
+        var rows by remember { mutableStateOf<List<String>?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            try { rows = context.phoneBook() }
+            catch (e: CancellationException) { throw e }
+            catch (_: RuntimeException) { failed = true }
+        }
+        ContactDialog(title, rows, selected, failed, { open = false }) {
+            onChange(it.joinToString("\n"))
+            open = false
+        }
+    }
+}
+
+@Composable
+fun ContactDialog(title: String, rows: List<String>?, selected: List<String>, failed: Boolean,
+                  dismiss: () -> Unit, applySelection: (List<String>) -> Unit) {
+    val chosen = remember { mutableStateMapOf<String, Boolean>().apply { selected.forEach { put(it, true) } } }
+    var search by remember { mutableStateOf("") }
+    val all = remember(rows, selected) { (selected + rows.orEmpty()).distinct() }
+    val filtered = remember(all, search) {
+        val term = search.trim()
+        all.filter { it.contains(term, ignoreCase = true) }
+    }
+    AlertDialog(onDismissRequest = dismiss, title = { Text(title) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(tr("Search contacts","Cari kontak"), search) { search = it }
+            if (rows == null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (failed) Hint(tr("Cannot read contacts.","Kontak tidak dapat dibaca."))
+            if (rows != null && filtered.isEmpty()) Hint(tr("No contacts found","Kontak tidak ditemukan"))
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(filtered, key = { it }) { entry ->
+                    val checked = chosen.containsKey(entry)
+                    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
+                        if (it) chosen[entry] = true else chosen.remove(entry)
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, onCheckedChange = null)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(entry.substringBefore('\t'))
+                            if ('\t' in entry) Hint(entry.substringAfter('\t').substringBefore('\t'))
+                        }
+                    }
+                }
+            }
+            Hint(tr("Names can match when WhatsApp omits the number.", "Nama bisa cocok jika nomor tidak tersedia."))
+        }
+    }, confirmButton = {
+        Button({ applySelection(all.filter { chosen.containsKey(it) }) }) {
+            Text(tr("Done","Selesai") + " (" + chosen.size + ")")
+        }
+    }, dismissButton = { TextButton(dismiss) { Text(tr("Cancel","Batal")) } })
 }

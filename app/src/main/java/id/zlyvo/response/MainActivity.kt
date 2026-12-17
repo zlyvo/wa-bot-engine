@@ -107,7 +107,8 @@ class MainActivity : ComponentActivity() {
         val tabs = listOf(tr("Home","Beranda"),"API",tr("Rules","Aturan"),tr("Logs","Log"),tr("Settings","Setelan"))
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route ?: "0"
-        val ai by api.saved.collectAsState()
+        val savedAi by api.saved.collectAsState()
+        val ai = api.pending ?: savedAi
         val chat = ai.available.firstOrNull()
         val ready = chat != null
         val names = ai.names()
