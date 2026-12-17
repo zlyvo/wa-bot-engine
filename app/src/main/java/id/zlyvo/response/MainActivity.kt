@@ -39,6 +39,16 @@ import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
 
 
+// Android 8 storage providers may report JSON as application/octet-stream or an unknown type.
+// Use a single wildcard without EXTRA_MIME_TYPES. Backup.read validates the bounded payload.
+class BackupPicker : androidx.activity.result.contract.ActivityResultContract<Unit, android.net.Uri?>() {
+    override fun createIntent(context: android.content.Context, input: Unit) =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+
+    override fun parseResult(resultCode: Int, intent: Intent?) =
+        intent?.data?.takeIf { resultCode == android.app.Activity.RESULT_OK && it.scheme == "content" }
+}
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<BotViewModel>()
@@ -126,7 +136,7 @@ class MainActivity : ComponentActivity() {
             exporting = true
             file = it
         }
-        val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        val importer = rememberLauncherForActivityResult(BackupPicker()) {
             exporting = false
             file = it
         }
@@ -306,8 +316,8 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton({ exporter.launch("WA-Bot-Engine-config.json") }, enabled=transfer!="busy", border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                         Text(tr("Export configuration","Ekspor konfigurasi"))
                                     }
-                                    OutlinedButton({ importer.launch(arrayOf("application/json","text/plain")) }, enabled=transfer!="busy", border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                                        Text(tr("Import as inactive copies","Impor sebagai salinan nonaktif"))
+                                    OutlinedButton({ importer.launch(Unit) }, enabled=transfer!="busy", border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                        Text(tr("Import configuration","Impor konfigurasi"))
                                     }
                                     when (transfer) {
                                         "busy" -> LinearProgressIndicator(Modifier.fillMaxWidth())

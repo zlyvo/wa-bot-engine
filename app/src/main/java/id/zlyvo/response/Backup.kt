@@ -104,7 +104,7 @@ class Backup @Inject constructor(
             }
             out.toByteArray()
         }
-        val data = restoreConfig(bytes.decodeToString(), password)
+        val data = restoreConfig(bytes.decodeToString().removePrefix("\uFEFF").trim(), password)
         data.ai?.let {
             db.unlinkAi()
             vault.save(it)

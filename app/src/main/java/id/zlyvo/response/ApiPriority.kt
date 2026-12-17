@@ -25,8 +25,8 @@ fun ApiPriority(vm: ApiViewModel, settings: AiSettings) {
         Button({ vm.start() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !vm.busy) {
             Text(tr("Add API","Tambah API"))
         }
-        Hint(tr("Drag ≡ to set priority. If an API fails, the next one receives the same prompt and any enabled memory.",
-            "Geser ≡ untuk mengatur prioritas. Jika gagal, API berikutnya menerima pesan dan memori yang aktif."))
+        Hint(tr("Tap a model to edit. Drag ≡ to set priority. Disabled APIs are skipped. If an API fails, the next one receives the same prompt and any enabled memory.",
+            "Ketuk model untuk mengedit. Geser ≡ untuk mengatur prioritas. API nonaktif dilewati. Jika gagal, API berikutnya menerima pesan dan memori yang aktif."))
         var dragging by remember(profiles) { mutableIntStateOf(-1) }
         var offset by remember { mutableFloatStateOf(0f) }
         var step by remember { mutableIntStateOf(1) }
@@ -70,7 +70,11 @@ fun ApiPriority(vm: ApiViewModel, settings: AiSettings) {
                             Text(if (profile.valid) profile.url().host else tr("API key required","Perlu kunci API"),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton({ vm.start(i) }, enabled = !vm.busy) { Text(tr("Edit","Ubah")) }
+                        val label = tr("Enable API","Aktifkan API") + " " + (i + 1) + " " + profile.model
+                        Switch(profile.enabled, { vm.setEnabled(i, it) },
+                            modifier = Modifier.padding(end = 12.dp).testTag("apiSwitch$i")
+                                .semantics { contentDescription = label },
+                            enabled = !vm.busy)
                     }
                 }
             }

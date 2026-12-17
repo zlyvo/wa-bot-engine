@@ -43,6 +43,13 @@ class AndroidFlowTest {
         click("Rules")
         click("Add rule")
         ui.onNodeWithText("Rule name").assertExists()
+        ui.onNodeWithText("Everyone").performScrollTo().assertIsSelected()
+        ui.onNodeWithText("Only contact").performScrollTo().performClick()
+        ui.onNodeWithText("Everyone").assertIsNotSelected()
+        ui.onNodeWithText("Allowed names or numbers").performScrollTo().performTextInput("Anna")
+        ui.onNodeWithText("Except contact").performScrollTo().performClick()
+        ui.onNodeWithText("Only contact").assertIsNotSelected()
+        ui.onNodeWithText("Excluded names or numbers").performScrollTo().assertExists()
         ui.onNodeWithText("Priority").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Cooldown (seconds, 0 = default)").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Save").assertIsDisplayed()
@@ -156,6 +163,9 @@ class AndroidFlowTest {
             ui.waitUntil(10000) {
                 runBlocking { vault.settings.first() } == settings.copy(profiles = listOf(second, first))
             }
+            ui.onNodeWithTag("apiSwitch0").assertIsOn().performClick()
+            ui.waitUntil(10000) { runBlocking { vault.settings.first() }.available == listOf(first) }
+            ui.onNodeWithTag("apiSwitch0").assertIsOff()
         } finally { runBlocking { vault.save(null) } }
     }
 

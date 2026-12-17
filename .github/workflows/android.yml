@@ -49,6 +49,10 @@ jobs:
           retention-days: 14
 
   device:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 33]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -69,7 +73,7 @@ jobs:
       - name: Test Compose, notifications and Keystore
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: true
           script: |
@@ -90,7 +94,7 @@ jobs:
             adb exec-out screencap -p > home-dark.png
       - uses: actions/upload-artifact@v6
         with:
-          name: Android-preview
+          name: Android-preview-${{ matrix.api }}
           path: |
             home.png
             settings.png

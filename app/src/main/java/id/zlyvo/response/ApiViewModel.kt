@@ -29,6 +29,13 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         edit(saved.value.profiles.getOrNull(position) ?: ChatConfig())
     }
 
+    fun setEnabled(position: Int, enabled: Boolean) {
+        val current = saved.value
+        val list = current.profiles.toMutableList()
+        list[position] = list[position].copy(enabled = enabled)
+        persist(current.copy(profiles = list))
+    }
+
     fun move(from: Int, to: Int) {
         val list = saved.value.profiles.toMutableList()
         if (from !in list.indices || to !in list.indices || from == to) return
@@ -46,7 +53,7 @@ class ApiViewModel @Inject constructor(private val vault: Vault, private val eng
         job = viewModelScope.launch {
             try {
                 check(vault.settings.first() == before)
-                before.available.forEach { db.upgradeLink(it.id) }
+                before.profiles.filter { it.valid }.forEach { db.upgradeLink(it.id) }
                 vault.save(next)
                 saved.first { it == next }
                 draft = null

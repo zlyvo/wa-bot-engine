@@ -1,39 +1,60 @@
-# WA Bot Engine 4.6
+<p align="center">
+  <img src="docs/logo.svg" width="96" height="96" alt="WA Bot Engine logo">
+</p>
 
-Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari OpenAI-compatible, Google Gemini, atau Cloudflare Workers AI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
+<h1 align="center">WA Bot Engine</h1>
 
-Di beranda, ketuk + untuk membuat aturan. Ketuk angka statistik untuk memfilter log. Setelah menguji koneksi, simpan konfigurasi langsung dari panel hasil.
+<p align="center">Automatic text replies for WhatsApp and WhatsApp Business on Android 8.0 and later.</p>
 
-Di Settings → Appearance, pilih satu dari delapan aksen atau buat warna kustom dengan kode HEX atau penggeser RGB. Bagian About memuat versi dan tautan resmi pembuat. Logs → Clear logs menghapus seluruh aktivitas, riwayat balasan, dan statistik setelah konfirmasi. Aturan, pengaturan, dan memori AI tetap tersimpan.
+Create rules for fixed replies or connect AI models. The app reads WhatsApp notifications and uses Android’s inline reply action. It runs on your phone without a WhatsApp Web session, QR pairing, root access, or a separate bot server.
 
-Di Settings → Reply watermark, ubah atau matikan tanda tangan bawaan `> Response by WA Bot Engine`. Balasan teks lokal dan AI memakai watermark ini. Aplikasi mengubah format Markdown dasar ke format WhatsApp, misalnya `**hai**` menjadi `*hai*`. Teks kode dipertahankan.
+## Getting started
 
-Semua layar mengizinkan tangkapan layar dan rekaman. Android dapat menampilkan pratinjau di aplikasi terbaru. Periksa isi layar sebelum membagikannya. Kunci API tetap disamarkan. Sakelar Service memutar dua nada singkat sesuai mode suara perangkat.
+1. Install the signed APK from [Releases](https://github.com/zlyvo/wa-bot-engine/releases/latest). The signed 4.7 release can update 4.6 in place. Skip artifacts labeled **unsigned**.
+2. Open **Home** and grant notification access. Allow WhatsApp to show message previews and reply actions.
+3. Open **Rules → Add rule**. Choose a trigger, such as **Exact** with the word `hours`. Choose **Local** and enter your reply, or configure an AI connection first.
+4. Choose private chats, groups, or both. Select a **Reply to** option and save.
+5. Turn on **Service** on the home screen. Send a matching message from another phone and check **Logs**.
 
-## Instalasi
+English is the default. To switch to Indonesian, open **Settings → Language**. If your phone stops the listener in the background, check **Settings → Disable battery optimization**.
 
-Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.6, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
+## Reply to
 
-1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
-2. Untuk balasan tetap, pilih Rules → Add rule → Local. Untuk AI, buka API → Add API.
-3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Kolom System instruction opsional berlaku untuk semua aturan AI dan uji koneksi. Contoh instruksi adalah “Jawab dengan ramah dalam bahasa Indonesia, maksimal tiga kalimat.” Simpan instruksi bersama di halaman API. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
-   - Gemini memakai kunci Google AI Studio dan nama model seperti `gemini-2.5-flash`.
-   - Cloudflare memakai Account ID 32 karakter, token Workers AI, dan nama model seperti `@cf/meta/llama-3.1-8b-instruct`.
-   - Seret ≡ untuk mengurutkan API. Saat ada beberapa API, bot mencoba satu per satu hingga mendapat teks. Batas tiap percobaan 30 detik, umur pesan maksimal 2 menit. Pesan dan memori dapat diteruskan ke beberapa penyedia dan dikenai biaya. Pengiriman WhatsApp hanya dicoba sekali.
-4. Pilih API → Create rule. Contoh bawaan memakai awalan `.ai`. Pilih chat pribadi, grup, dan filter kontak. Simpan untuk menghubungkan aturan ke API. Saat aturan aktif, teks yang cocok dikirim ke API tersebut.
-5. Aktifkan Service di Home. Titik berdenyut menunjukkan listener aktif. Coba kirim `.ai Apa itu Kotlin?` dari HP lain. Jika memori dan instruksi sistem kosong, hanya pertanyaannya yang dikirim. Jeda bawaan per chat 3 detik.
+Each rule has one audience. In groups, filters apply to the sender. Replies are visible to the whole group.
 
-Untuk mengatur pembatasan latar belakang buka Settings → Disable battery optimization. Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan. Nama menu berbeda antarperangkat. Status diperbarui saat kembali ke aplikasi. Menonaktifkan optimasi bisa meningkatkan penggunaan baterai.
+| Option | Who qualifies |
+| --- | --- |
+| Everyone | Any sender matching the trigger and chat type |
+| Contact list | A sender matched against the phone’s contacts |
+| Except contact | Identified senders outside the exclusion list |
+| Only contact | Senders matching the specified list |
 
-## Batasan dan privasi
+Separate names or phone numbers with commas or new lines. WhatsApp may omit phone numbers. **Contact list** requests Android contacts access and checks the sender locally. Without permission, that rule is skipped. When a number is unavailable, a unique matching contact name can qualify. Display names can be impersonated. Avoid using these filters to share confidential information.
 
-- Balasan langsung berupa teks hingga 4096 karakter.
-- Versi 4.2 menghapus daftar pengecualian grup global. Grup yang dulu dikecualikan dapat menerima balasan jika sesuai dengan aturan aktif. Pilihan Groups pada setiap aturan tetap berlaku.
-- Settings → AI conversation memory menyimpan konteks terenkripsi jika diaktifkan. Maksimum 6 pasang pertanyaan dan jawaban AI yang diteruskan per percakapan, masing-masing dipotong hingga 2048 karakter, untuk 40 percakapan terbaru. Konteks berusia lebih dari 24 jam tidak digunakan dan dibersihkan saat startup atau penulisan berikutnya. Semua anggota satu grup berbagi konteks. Memori ikut dikirim pada permintaan berikutnya dan dapat menambah biaya. Nonaktifkan untuk menghapusnya. Perubahan daftar penyedia menghapus memori. Mengubah urutan saja mempertahankannya.
-- Tanpa identitas percakapan yang cukup jelas, bot bekerja tanpa memori (MEMORY_NO_ID). Memori percakapan tidak ikut diekspor.
-- Tanpa notifikasi yang bisa dibalas, bot melewati pesan. DISPATCHED hanya berarti aksi telah diteruskan ke Android. Periksa kompatibilitas WhatsApp pada HP sendiri.
-- API key disimpan terenkripsi. Hindari memasukkan rahasia ke URL atau aturan. Ekspor mencakup semua kunci, prioritas API, instruksi, aturan, dan filter. Berkas dienkripsi dengan AES-GCM dan sandi minimal 8 karakter. Sandi tidak bisa dipulihkan. Simpan berkas dan sandi secara terpisah.
-- Impor terenkripsi mengganti daftar API dan instruksi, menonaktifkan aturan AI lama, serta menyalin aturan dalam keadaan nonaktif. Periksa sebelum mengaktifkan. Untuk berkas versi lama kosongkan sandi, masukkan kembali kunci dan tautkan aturan AI.
+## AI connections
+
+Open **API → Add API** and select a provider.
+
+| Provider | Required information |
+| --- | --- |
+| OpenAI-compatible | HTTPS endpoint ending in `/v1/chat/completions` or `/v1/responses`, API key, model ID |
+| Google Gemini | Google AI Studio API key and model ID such as `gemini-2.5-flash` |
+| Cloudflare Workers AI | 32-character account ID, Workers AI token and model ID such as `@cf/meta/llama-3.1-8b-instruct` |
+
+Use **Test connection** to send a short test prompt. Provider charges may apply. Save each connection, then drag **≡** to set priority. Tap a model to edit it. Turn a connection off to skip it without losing its credentials or position. When all connections are off, local replies still work.
+
+Set one optional **System instruction** for all providers and tests. Under **Rules**, choose **AI**. For example, use **Starts with** and `.ai` to answer messages like `.ai What is Kotlin?`.
+
+The first enabled connection that returns usable text wins. On failure, the next enabled provider can receive the same prompt, system instruction and conversation context. With multiple active connections, each attempt has a 30-second timeout. Messages expire after two minutes. The app attempts WhatsApp dispatch only once. **DISPATCHED** means Android accepted the action. Delivery is unconfirmed.
+
+## Privacy and backups
+
+- API credentials and conversation memory are encrypted on the device. Local replies do not call an AI provider.
+- Optional memory retains up to six exchanges per chat for 24 hours. Group members share context. Turn memory off to clear it.
+- **Settings → Configuration** exports API keys, priorities, switches, the shared instruction, rules and contact filters in a password-encrypted file. Keep the password separately. Chats, logs and the phone address book are excluded.
+- In **Settings → Configuration → Import configuration**, select your original `.json` file. On Android 8 the picker shows all openable files because storage providers can label JSON as binary. The app validates the contents before changing settings.
+- Restoring an encrypted backup replaces API connections and the shared instruction, disables existing AI rules and imports inactive rule copies. Review them before enabling. For legacy backups, leave the password blank and re-enter credentials.
+- Screenshots and recent-app previews are enabled. Check your screen before sharing it. **Clear logs** removes events, reply history and statistics while keeping rules and AI memory.
 
 ## Build and release
 
@@ -44,4 +65,6 @@ bash gradlew testDebugUnitTest lintDebug assembleRelease
 bash gradlew connectedDebugAndroidTest
 ```
 
-The Android APK workflow tests pushes to main and pull requests. Increment versionCode and versionName for each release. Configure WA_BOT_SIGNING as a private GitHub Actions secret for signing. Keep a private backup and never commit this secret. Only a signed build with the expected certificate can be published automatically after both test jobs pass. Unsigned artifacts cannot be installed directly.
+GitHub Actions tests pushes to main and pull requests. Increment both versionCode and versionName for a new release. Store WA_BOT_SIGNING only as a private Actions secret. Automatic publishing requires both test jobs to pass and the APK signature to match the expected certificate. Never commit signing material.
+
+Created by [Neoxr Creative](https://neoxr.eu) with assistance from Codex. This independent project is unaffiliated with WhatsApp or Meta.

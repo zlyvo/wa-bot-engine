@@ -31,18 +31,35 @@ data class Incoming(
     val isGroup: Boolean = group.isNotEmpty()
 )
 
-fun Rule.accepts(input: Incoming): Boolean {
+enum class Audience { EVERYONE, CONTACTS, EXCEPT, ONLY }
+
+val Rule.audience get() = when {
+    savedContacts -> Audience.CONTACTS
+    allow.isNotBlank() -> Audience.ONLY
+    deny.isNotBlank() -> Audience.EXCEPT
+    else -> Audience.EVERYONE
+}
+
+fun String.phoneDigits(): String? {
+    val raw = trim()
+    return raw.filter(Char::isDigit).takeIf { it.length >= 5 && raw.all { c -> c.isDigit() || c in "+ ()-." } }
+}
+
+fun Rule.accepts(input: Incoming, inContacts: () -> Boolean = { false }): Boolean {
     if (!enabled || api != approvedFor || (api.isEmpty() && reply.isBlank())) return false
     if (input.isGroup && !groups || !input.isGroup && !personal) return false
     fun listed(list: String) = list.split(',', '\n').any {
         val value = it.trim()
-        value.isNotEmpty() && (input.sender.equals(value, true) || input.phone == value)
+        value.isNotEmpty() && (input.sender.trim().equals(value, true) || input.phone == value ||
+            value.phoneDigits()?.let { it == (input.phone.ifBlank { input.sender }).phoneDigits() } == true)
     }
+    if ((deny.isNotBlank() || allow.isNotBlank() || savedContacts) &&
+        input.sender.isBlank() && input.phone.isBlank()) return false
     if (listed(deny) || allow.isNotBlank() && !listed(allow)) return false
     val text = input.text.trim()
     val key = keyword.trim()
     if (text.isEmpty() || key.isEmpty() && mode != Trigger.ALL_MESSAGES) return false
-    return when (mode) {
+    val matches = when (mode) {
         Trigger.EXACT_MATCH -> text.equals(key, !sensitive)
         Trigger.STARTS_WITH -> text.startsWith(key, !sensitive)
         Trigger.ENDS_WITH -> text.endsWith(key, !sensitive)
@@ -50,6 +67,7 @@ fun Rule.accepts(input: Incoming): Boolean {
         Trigger.REGEX -> com.google.re2j.Pattern.compile(if (sensitive) key else "(?i)$key").matcher(text).find()
         Trigger.ALL_MESSAGES -> true
     }
+    return matches && (!savedContacts || inContacts())
 }
 
 fun selectRule(input: Incoming, rules: List<Rule>): Rule? =

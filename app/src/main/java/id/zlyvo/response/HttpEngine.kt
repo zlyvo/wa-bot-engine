@@ -33,7 +33,7 @@ enum class Provider(val label: String) {
 
 @Serializable
 data class AiSettings(val profiles: List<ChatConfig> = emptyList(), val systemInstruction: String = "") {
-    val available get() = profiles.filter { it.valid }
+    val available get() = profiles.filter { it.enabled && it.valid }
     fun names() = available.takeIf { it.isNotEmpty() }?.let { list ->
         list.associate { it.id to "AI" } + ("AI" to "AI")
     }.orEmpty()
@@ -67,7 +67,8 @@ data class ChatConfig(
     val effort: String = "auto",
     val systemInstruction: String = "",
     val provider: Provider = Provider.OPENAI,
-    val account: String = ""
+    val account: String = "",
+    val enabled: Boolean = true
 ) {
     fun url(): HttpUrl {
         if (provider == Provider.GEMINI) {

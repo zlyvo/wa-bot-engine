@@ -27,7 +27,8 @@ data class Rule(
     @ColumnInfo(defaultValue = "1") val personal: Boolean = true,
     @ColumnInfo(defaultValue = "0") val sensitive: Boolean = false,
     @ColumnInfo(defaultValue = "''") val approvedFor: String = "",
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val savedContacts: Boolean = false
 )
 
 @Entity(indices = [Index("chat")])
@@ -168,7 +169,13 @@ val migrateGuards = object : Migration(4, 5) {
     }
 }
 
-@Database(entities = [Rule::class, History::class, Event::class, ReplyGuard::class], version = 5, exportSchema = false)
+val migrateContacts = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Rule ADD COLUMN savedContacts INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+@Database(entities = [Rule::class, History::class, Event::class, ReplyGuard::class], version = 6, exportSchema = false)
 abstract class ReplyDatabase : RoomDatabase() {
     abstract fun dao(): ReplyDao
 
@@ -178,7 +185,7 @@ abstract class ReplyDatabase : RoomDatabase() {
         @Synchronized fun open(context: Context): ReplyDao {
             val database = instance ?: Room.databaseBuilder(
                 context.applicationContext, ReplyDatabase::class.java, "response.db"
-            ).addMigrations(upgrade, migrateConsent, migrateChat, migrateGuards).build().also { instance = it }
+            ).addMigrations(upgrade, migrateConsent, migrateChat, migrateGuards, migrateContacts).build().also { instance = it }
             return database.dao()
         }
     }

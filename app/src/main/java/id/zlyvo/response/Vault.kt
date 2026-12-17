@@ -53,7 +53,8 @@ class Vault @Inject constructor(app: Application) {
     suspend fun save(value: AiSettings?) = withContext(Dispatchers.IO) {
         store.edit {
             val old = it[config]?.let { raw -> decodeSettings(decrypt(config.name, raw)) }
-            if (old == null || value == null || old.profiles.toSet() != value.profiles.toSet()) it.clear()
+            if (old == null || value == null || old.profiles.map { p -> p.copy(enabled = true) }.toSet() !=
+                value.profiles.map { p -> p.copy(enabled = true) }.toSet()) it.clear()
             if (value != null) it[config] = encrypt(config.name, Json.encodeToString(value))
         }
         Unit

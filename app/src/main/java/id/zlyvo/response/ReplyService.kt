@@ -111,7 +111,8 @@ class ReplyService : NotificationListenerService() {
 
     private suspend fun handle(item: Envelope, config: Options) {
         val rules = dao.rules().first()
-        val matches = rules.filter { it.accepts(item.input) }
+        val saved by lazy { isSavedContact(item.input) }
+        val matches = rules.filter { it.accepts(item.input) { saved } }
         val chat = if (matches.any { it.api.isNotEmpty() }) vault.settings.first() else null
         val rule = matches.firstOrNull { it.api.isEmpty() || it.api in chat?.names().orEmpty() } ?: return
         val draft = chat.takeIf { rule.api.isNotEmpty() }

@@ -79,6 +79,6 @@ class NotificationAdapter(private val context: Context) {
             n.extras.containsKey(Notification.EXTRA_TEXT_LINES)) return emptyList()
         val text = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: return emptyList()
-        return listOf(Envelope(chat, Incoming(text, title, group, n.`when`, pkg, isGroup = grouped), target, memoryId()))
+        return listOf(Envelope(chat, Incoming(text, if (grouped) "" else title, group, n.`when`, pkg, isGroup = grouped), target, memoryId()))
     }
 }

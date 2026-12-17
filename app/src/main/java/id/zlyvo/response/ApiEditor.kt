@@ -22,7 +22,7 @@ fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
                         Provider.OPENAI -> ChatConfig()
                         Provider.GEMINI -> ChatConfig(provider = provider, endpoint = "", model = "gemini-2.5-flash")
                         Provider.CLOUDFLARE -> ChatConfig(provider = provider, endpoint = "", model = "@cf/meta/llama-3.1-8b-instruct")
-                    })
+                    }.copy(enabled = value.enabled))
                 }
                 if (value.provider == Provider.CLOUDFLARE) {
                     Field("Account ID", value.account) { vm.edit(value.copy(account = it.trim(), apiKey = "")) }
