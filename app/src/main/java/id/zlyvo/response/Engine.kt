@@ -68,9 +68,6 @@ fun Rule.prompt(text: String): String {
 fun limitedText(value: String, limit: Int = 4096): String =
     if (value.length <= limit) value else value.take(limit - 1).trimEnd { it.isHighSurrogate() } + "…"
 
-fun Options.excludes(input: Incoming): Boolean = input.isGroup && excludedGroups.isNotBlank() &&
-    (input.group.isBlank() || excludedGroups.lineSequence().any { it.trim().equals(input.group.trim(), true) })
-
 @kotlinx.serialization.Serializable
 data class Turn(val prompt: String, val answer: String, val time: Long)
 

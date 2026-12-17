@@ -24,6 +24,8 @@ class AndroidFlowTest {
     }
 
     @Test fun navigateAndEdit() {
+        ui.onNodeWithText("Service").assertIsDisplayed()
+        ui.onNodeWithText("Auto reply").assertDoesNotExist()
         click("API")
         click("Configure API")
         ui.onNodeWithText("API key").performTextInput("key")
@@ -42,6 +44,11 @@ class AndroidFlowTest {
         click("Settings")
         ui.waitUntil(6000) { ui.onAllNodesWithTag("page4").fetchSemanticsNodes().isNotEmpty() }
         val settings = ui.onNodeWithTag("page4")
+        settings.performScrollToNode(hasText("AI conversation memory"))
+        ui.onNodeWithText("Excluded groups").assertDoesNotExist()
+        settings.performScrollToNode(hasText("WhatsApp Business"))
+        ui.onNodeWithText("Auto reply").assertDoesNotExist()
+        ui.onNodeWithText("Service").assertDoesNotExist()
         settings.performScrollToNode(hasTestTag("batterySettings"))
         ui.onNodeWithTag("batterySettings").performScrollTo().assertIsDisplayed().assertHasClickAction()
         settings.performScrollToNode(hasText("Erase all data"))

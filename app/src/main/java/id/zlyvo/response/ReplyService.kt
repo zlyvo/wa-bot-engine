@@ -73,7 +73,6 @@ class ReplyService : NotificationListenerService() {
                             val batch = runCatching { parser.parse(sbn) }.getOrDefault(emptyList())
                             for (item in batch) {
                                 val now = System.currentTimeMillis()
-                                if (config.excludes(item.input)) continue
                                 if (!isFresh(item.input.timestamp, now)) continue
                                 if (dao.add(Event(item.key, now, "INCOMING")) == -1L) continue
                                 if (!queue.submit(item.memoryId ?: item.chat, item)) log("QUEUE_FULL")

@@ -30,7 +30,7 @@ jobs:
           WA_BOT_SIGNING: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WA_BOT_SIGNING || '' }}
         run: |
           input=app/build/outputs/apk/release/app-release-unsigned.apk
-          name=WA-Bot-Engine-v4.1
+          name=WA-Bot-Engine-v4.2
           if [ -n "$WA_BOT_SIGNING" ]; then
             bash .github/sign-apk.sh "$input" "$name.apk"
           else

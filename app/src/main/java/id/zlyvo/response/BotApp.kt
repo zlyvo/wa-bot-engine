@@ -22,6 +22,7 @@ class BotApp : Application() {
             filesDir.resolve("collection.json").delete()
             filesDir.resolve("collection.tmp").delete()
             cacheDir.resolve("outbox").deleteRecursively()
+            runCatching { clearLegacyExclusions() }
             runCatching { vault.purgeLegacy() }
         }
     }

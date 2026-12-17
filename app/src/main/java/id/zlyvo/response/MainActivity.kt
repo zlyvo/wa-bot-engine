@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     if (i == 0) Icon(painterResource(R.drawable.bot_mark),null,
                                         Modifier.size(44.dp).clip(MaterialTheme.shapes.extraLarge)
-                                            .background(Color(0xFF101010)).padding(6.dp),
+                                            .background(Color(0xFF101010)).padding(9.dp),
                                         tint = Color.White)
                                     Text(if (i == 0) "WA Bot Engine" else tabs[i], style = MaterialTheme.typography.headlineMedium)
                                 }
@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                             when (i) {
                                 0 -> {
                                     item { Panel {
-                                        Toggle(tr("Auto reply","Balasan otomatis"),o.active,vm::activate)
+                                        Toggle("Service", o.active, vm::activate)
                                         ServiceStatus(o, granted, connected, queued)
                                         if (!granted) {
                                             Hint(tr("Android grants access to notifications. Only WhatsApp and Business are processed.",
@@ -248,16 +248,6 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Theme","Tema"),themes[o.theme],themes) { lifecycleScope.launch { saveTheme(it) } }
                                     } }
                                 item { Panel {
-                                    Heading(tr("Excluded groups","Pengecualian grup"))
-                                    Hint(tr("All rules skip these groups. Enter one exact group name per line, ignoring case.",
-                                        "Semua aturan melewati grup ini. Isi satu nama lengkap per baris, tanpa membedakan huruf besar dan kecil."))
-                                    var groups by remember(o.excludedGroups) { mutableStateOf(o.excludedGroups) }
-                                    Field(tr("Group names","Nama grup"), groups, multi = true) { groups = it }
-                                    Button({ lifecycleScope.launch { excludeGroups(groups) } }, enabled = groups != o.excludedGroups) {
-                                        Text(tr("Save exclusions","Simpan pengecualian"))
-                                    }
-                                } }
-                                item { Panel {
                                     Toggle(tr("AI conversation memory","Memori percakapan AI"), o.memory, vm::memory)
                                     Hint(tr("Save up to 6 AI exchanges per chat for 24 hours and send them to the selected API. Group members share context. Turning this off clears memory.",
                                         "Simpan hingga 6 tanya jawab AI per chat selama 24 jam dan kirim ke API pilihan. Konteks grup dipakai bersama. Matikan untuk menghapus memori."))
@@ -281,7 +271,6 @@ class MainActivity : ComponentActivity() {
                                 } }
                                 item { Panel {
                                     fun limits(next: Options) { lifecycleScope.launch { applyLimits(next) } }
-                                    Toggle(tr("Auto reply","Balasan otomatis"),o.active,vm::activate)
                                         Toggle("WhatsApp",o.regular) { limits(o.copy(regular=it)) }
                                         Toggle("WhatsApp Business",o.business) { limits(o.copy(business=it)) }
                                         var seconds by remember(o.seconds) { mutableStateOf(o.seconds.toString()) }
@@ -300,7 +289,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 4.1")
+                                        Hint("WA Bot Engine · 4.2")
                                     } }
                                 }
                             }

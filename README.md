@@ -1,25 +1,25 @@
-# WA Bot Engine 4.1
+# WA Bot Engine 4.2
 
 Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari satu layanan kompatibel OpenAI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
 
 ## Instalasi
 
-Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.1, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
+Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.2, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
 
 1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
 2. Untuk balasan tetap, pilih Rules → Add rule → Local text. Untuk AI, buka API → Configure API.
 3. Isi endpoint HTTPS dari penyedia tepercaya, misalnya `https://api.openai.com/v1/responses` atau `https://api.openai.com/v1/chat/completions`. Isi API key dan ID model yang tersedia di akun. Pilih effort **auto** untuk memakai bawaan model. Kolom System instruction opsional berlaku untuk semua aturan AI dan uji koneksi. Contoh instruksi adalah “Jawab dengan ramah dalam bahasa Indonesia, maksimal tiga kalimat.” Instruksi disimpan terenkripsi dan tidak ikut diekspor. Test connection mengirim permintaan berbayar bila penyedia mengenakan biaya. Simpan.
 4. Pilih API → Create rule. Contoh bawaan memakai awalan `.ai`. Pilih chat pribadi, grup, dan filter kontak. Setujui pengiriman teks yang cocok lalu simpan aturan.
-5. Aktifkan Auto reply di Home. Titik berdenyut menunjukkan listener aktif. Coba kirim `.ai Apa itu Kotlin?` dari HP lain. Hanya pertanyaannya dikirim ke API. Jeda bawaan per chat 3 detik.
+5. Aktifkan Service di Home. Titik berdenyut menunjukkan listener aktif. Coba kirim `.ai Apa itu Kotlin?` dari HP lain. Hanya pertanyaannya dikirim ke API. Jeda bawaan per chat 3 detik.
 
 Untuk mengatur pembatasan latar belakang buka Settings → Disable battery optimization. Pilih Semua aplikasi → WA Bot Engine → Jangan optimalkan. Nama menu berbeda antarperangkat. Status diperbarui saat kembali ke aplikasi. Menonaktifkan optimasi bisa meningkatkan penggunaan baterai.
 
 ## Batasan dan privasi
 
 - Balasan langsung berupa teks hingga 4096 karakter.
-- Di Settings → Excluded groups, ketik satu nama grup lengkap per baris, lalu simpan. Nama yang sama di kedua aplikasi ikut diblokir. Perbarui daftar bila grup berganti nama. Nama grup berasal dari notifikasi. Jika ada pengecualian, grup yang terdeteksi tanpa judul akan dilewati.
+- Versi 4.2 menghapus daftar pengecualian grup global. Grup yang dulu dikecualikan dapat menerima balasan jika sesuai dengan aturan aktif. Pilihan Groups pada setiap aturan tetap berlaku.
 - Settings → AI conversation memory menyimpan konteks terenkripsi jika diaktifkan. Maksimum 6 pasang pertanyaan dan jawaban AI yang diteruskan per percakapan, masing-masing dipotong hingga 2048 karakter, untuk 40 percakapan terbaru. Konteks berusia lebih dari 24 jam tidak digunakan dan dibersihkan saat startup atau penulisan berikutnya. Semua anggota satu grup berbagi konteks. Memori ikut dikirim pada permintaan berikutnya dan dapat menambah biaya. Nonaktifkan untuk menghapusnya. Menyimpan ulang koneksi juga menghapus memori.
-- Tanpa identitas percakapan yang cukup jelas, bot bekerja tanpa memori (MEMORY_NO_ID). Ekspor menyertakan daftar pengecualian grup. Memori percakapan tidak ikut diekspor.
+- Tanpa identitas percakapan yang cukup jelas, bot bekerja tanpa memori (MEMORY_NO_ID). Memori percakapan tidak ikut diekspor.
 - Tanpa notifikasi yang bisa dibalas, bot melewati pesan. DISPATCHED hanya berarti aksi telah diteruskan ke Android. Periksa kompatibilitas WhatsApp pada HP sendiri.
 - API key disimpan terenkripsi. Hindari memasukkan rahasia ke URL atau aturan. Ekspor menyertakan endpoint, model, effort, aturan, dan filter kontak. Simpan berkas secara pribadi. Kunci, riwayat, dan persetujuan tidak disertakan.
 - Impor membuat salinan aturan nonaktif. Konfigurasi koneksi diimpor jika belum ada koneksi. Masukkan kembali kunci dan periksa persetujuan. Aturan API versi lama perlu dihubungkan ulang. Pengaturan jeda yang sudah disimpan tetap berlaku.

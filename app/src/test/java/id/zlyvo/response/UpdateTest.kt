@@ -32,11 +32,12 @@ class UpdateTest {
         assertTrue(limitedText("😄".repeat(5000)).length <= 4096)
     }
 
-    @Test fun excludedGroupsOnly() {
-        val o = Options(excludedGroups="Work Team\n Friends ")
-        assertTrue(o.excludes(Incoming("hi",group="friends")))
-        assertFalse(o.excludes(Incoming("hi",sender="Friends")))
-        assertFalse(o.excludes(Incoming("hi",group="Friends 2")))
+    @Test fun legacyExclusionsAreIgnoredWhenRestoringRules() {
+        val data = restoreConfig("""{"format":"wa-bot/config-2","excludedGroups":"Friends","rules":[{"keyword":"hi","reply":"hello"}]}""")
+        val restored = data.rules.single().copy(enabled = true)
+        assertTrue(restored.accepts(Incoming("hi", group = "Friends")))
+        assertFalse(restored.copy(groups = false).accepts(Incoming("hi", group = "Friends")))
+        assertFalse(encodeConfig(null, data.rules).contains("excludedGroups"))
     }
 
     @Test fun contextIsBoundedAndIsolated() {
