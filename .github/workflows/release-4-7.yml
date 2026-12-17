@@ -1,0 +1,45 @@
+name: Publish signed APK 4.7
+on:
+  push:
+    branches: [publish-4.7]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /WA-Bot-Engine-v4.7.apk
+          sparse-checkout-cone-mode: false
+      - name: Prepare upgrade test
+        run: |
+          sudo chown "$USER" /dev/kvm
+          curl -fsSL https://github.com/zlyvo/whatsapp-response/releases/download/v4.6/WA-Bot-Engine-v4.6.apk -o previous.apk
+          echo '9e67d9517834f627c54faf772b834371a48bbf5c5ded297980d1229aa71d1495  previous.apk' | sha256sum -c
+      - name: Install 4.6 and update to 4.7
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install previous.apk
+            adb shell am start -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb install -r WA-Bot-Engine-v4.7.apk
+            adb shell dumpsys package id.zlyvo.response | grep -F 'versionName=4.7'
+            adb shell am start -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb shell pidof id.zlyvo.response
+      - name: Verify release and publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'c88249844fc3ce389ff5911975888a6b6271a956d088e57a2da82d38ec8e7d39  WA-Bot-Engine-v4.7.apk' | sha256sum -c
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify WA-Bot-Engine-v4.7.apk
+          gh release create v4.7 WA-Bot-Engine-v4.7.apk --target 262510c5613c97b4fa4177f01ff326126aedef0a --title "WA Bot Engine 4.7" --notes 'Download WA-Bot-Engine-v4.7.apk for Android 8.0 or later. Install directly over the signed 4.6 release. Choose Everyone, Contact list, Except contact, or Only contact in each rule. Switch individual AI connections off to skip them during fallback. The Android 8 file picker now accepts JSON backups even when their storage provider reports an unknown file type. Select the original .json file and enter the backup password, or leave it blank for legacy backups.
+
+          SHA-256 APK  c88249844fc3ce389ff5911975888a6b6271a956d088e57a2da82d38ec8e7d39'
