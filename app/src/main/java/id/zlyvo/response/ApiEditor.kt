@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
+    val saved by vm.saved.collectAsState()
     var remove by remember { mutableStateOf(false) }
     FullEditor({ vm.edit(null) }, "ChatGPT", { vm.submit(value) }, value.valid && !vm.busy) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -33,7 +34,7 @@ fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
                 if (vm.tested == true) Text(tr("Text response received","Balasan teks diterima"))
                 if (vm.tested == false) Text(tr("Failed. Check settings and connection.","Gagal. Periksa setelan dan koneksi.") +
                     (if (vm.status > 0) " HTTP " + vm.status else ""), color = MaterialTheme.colorScheme.error)
-                if (vm.saved.value != null) TextButton({ remove = true }, enabled = !vm.busy) {
+                if (saved != null) TextButton({ remove = true }, enabled = !vm.busy) {
                     Text(tr("Remove connection","Hapus koneksi"), color = MaterialTheme.colorScheme.error)
                 }
             }
