@@ -14,15 +14,15 @@ import javax.inject.Inject
 data class ChatBackup(val endpoint: String, val model: String, val effort: String)
 
 @Serializable
-data class Configuration(val format: String, val rules: List<Rule>, val chat: ChatBackup? = null)
+data class Configuration(val format: String, val rules: List<Rule>, val chat: ChatBackup? = null, val excludedGroups: String = "")
 
 private const val FORMAT = "wa-bot/config-2"
 private const val MAX_SIZE = 4 * 1024 * 1024
 private val codec = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
 
-internal fun encodeConfig(chat: ChatConfig?, rules: List<Rule>): String {
+internal fun encodeConfig(chat: ChatConfig?, rules: List<Rule>, excludedGroups: String = ""): String {
     val data = Configuration(FORMAT, rules.map { it.copy(approvedFor = "") },
-        chat?.let { ChatBackup(it.endpoint, it.model, it.effort) })
+        chat?.let { ChatBackup(it.endpoint, it.model, it.effort) }, excludedGroups)
     val json = codec.encodeToString(data)
     val key = chat?.apiKey.orEmpty()
     if (key.isNotBlank()) require(!json.contains(codec.encodeToString(key).drop(1).dropLast(1)))
@@ -41,14 +41,14 @@ internal fun restoreConfig(json: String): Configuration {
         it.copy(id = 0, approvedFor = "", enabled = false,
             api = if (it.api.isNotEmpty() && data.format != FORMAT) "unlinked" else it.api)
     }
-    return Configuration(FORMAT, rules, chat)
+    return Configuration(FORMAT, rules, chat, data.excludedGroups)
 }
 
 class Backup @Inject constructor(
     private val app: Application, private val vault: Vault, private val db: ReplyDao
 ) {
     suspend fun write(uri: Uri) = withContext(Dispatchers.IO) {
-        val json = encodeConfig(vault.chat.first(), db.rules().first())
+        val json = encodeConfig(vault.chat.first(), db.rules().first(), app.options.first().excludedGroups)
         requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(json) }
     }
 
@@ -67,6 +67,9 @@ class Backup @Inject constructor(
         val data = restoreConfig(bytes.decodeToString())
         data.chat?.let {
             if (vault.chat.first() == null) vault.save(ChatConfig(it.endpoint, "", it.model, it.effort))
+        }
+        if (data.excludedGroups.isNotBlank()) {
+            app.excludeGroups(app.options.first().excludedGroups + "\n" + data.excludedGroups)
         }
         db.insertAll(data.rules)
     }

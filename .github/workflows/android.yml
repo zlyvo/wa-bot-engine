@@ -23,13 +23,26 @@ jobs:
       - name: Siapkan Android SDK
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Uji, periksa, dan buat APK
-        run: bash gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+        run: bash gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
       - name: Siapkan APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk WA-Bot-Engine-v4.0-debug.apk
+        id: package
+        env:
+          WA_BOT_SIGNING: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WA_BOT_SIGNING || '' }}
+        run: |
+          input=app/build/outputs/apk/release/app-release-unsigned.apk
+          name=WA-Bot-Engine-v4.1
+          if [ -n "$WA_BOT_SIGNING" ]; then
+            bash .github/sign-apk.sh "$input" "$name.apk"
+          else
+            echo "::warning::WA_BOT_SIGNING unavailable. This artifact requires signing before installation."
+            name="$name-unsigned"
+            cp "$input" "$name.apk"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
         with:
-          name: WA-Bot-Engine-v4.0-debug
-          path: WA-Bot-Engine-v4.0-debug.apk
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.name }}.apk
           if-no-files-found: error
           retention-days: 14
 

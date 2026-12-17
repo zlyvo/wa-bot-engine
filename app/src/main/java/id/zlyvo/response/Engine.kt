@@ -65,11 +65,21 @@ fun Rule.prompt(text: String): String {
     else message
 }
 
-fun quotedReply(message: String, reply: String): String {
-    fun clip(value: String, limit: Int): String {
-        if (value.length <= limit) return value
-        return value.take(limit - 1).trimEnd { it.isHighSurrogate() } + "…"
-    }
-    val quote = clip(message.trim().replace(Regex("\\s+"), " "), 180)
-    return clip("> $quote\n\n$reply", 4096)
-}
+fun limitedText(value: String, limit: Int = 4096): String =
+    if (value.length <= limit) value else value.take(limit - 1).trimEnd { it.isHighSurrogate() } + "…"
+
+fun Options.excludes(input: Incoming): Boolean = input.isGroup && excludedGroups.isNotBlank() &&
+    (input.group.isBlank() || excludedGroups.lineSequence().any { it.trim().equals(input.group.trim(), true) })
+
+@kotlinx.serialization.Serializable
+data class Turn(val prompt: String, val answer: String, val time: Long)
+
+typealias Conversations = Map<String, List<Turn>>
+
+fun Conversations.recent(now: Long): Conversations =
+    mapValues { (_, turns) -> turns.filter { it.time in (now - 86_400_000L)..now }.takeLast(6) }
+        .filterValues { it.isNotEmpty() }
+
+fun Conversations.append(id: String, turn: Turn): Conversations =
+    (recent(turn.time) - id).entries.toList().takeLast(39).associate { it.toPair() } +
+        (id to (get(id).orEmpty().filter { it.time in (turn.time - 86_400_000L)..turn.time } + turn).takeLast(6))

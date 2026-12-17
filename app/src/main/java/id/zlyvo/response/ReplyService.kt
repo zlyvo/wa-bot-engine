@@ -73,9 +73,10 @@ class ReplyService : NotificationListenerService() {
                             val batch = runCatching { parser.parse(sbn) }.getOrDefault(emptyList())
                             for (item in batch) {
                                 val now = System.currentTimeMillis()
+                                if (config.excludes(item.input)) continue
                                 if (!isFresh(item.input.timestamp, now)) continue
                                 if (dao.add(Event(item.key, now, "INCOMING")) == -1L) continue
-                                if (!queue.submit(item.chat, item)) log("QUEUE_FULL")
+                                if (!queue.submit(item.memoryId ?: item.chat, item)) log("QUEUE_FULL")
                             }
                             val before = System.currentTimeMillis() - config.days * 86_400_000L
                             dao.clean(before)
@@ -123,13 +124,13 @@ class ReplyService : NotificationListenerService() {
         dao.record(History(item.key, item.chat, item.input.pkg == BUSINESS, rule.keyword, now, false))
         suspend fun dispatch(text: String): Boolean {
             currentCoroutineContext().ensureActive()
-            if (!Live.connected.value || !options.first().active ||
+            if (!Live.connected.value || options.first() != config ||
                 (draft != null && vault.chat.first() != draft) || dao.rules().first().none { it == rule }) {
                 log("CANCELLED", rule)
                 return false
             }
             currentCoroutineContext().ensureActive()
-            val result = sender.send(quotedReply(item.input.text, text))
+            val result = sender.send(limitedText(text))
             log(result.name, rule, System.currentTimeMillis() - now)
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)
             return result == Dispatch.DISPATCHED
@@ -138,18 +139,25 @@ class ReplyService : NotificationListenerService() {
             dispatch(rule.reply)
             return
         }
-        if (!options.first().active || !Live.connected.value || vault.chat.first() != draft ||
+        if (options.first() != config || !Live.connected.value || vault.chat.first() != draft ||
             dao.rules().first().none { it == rule }) return log("CANCELLED", rule)
+        val prompt = rule.prompt(item.input.text)
+        val memoryId = item.memoryId?.takeIf { config.memory }?.let { digest(draft.id, it) }
+        if (config.memory && memoryId == null) log("MEMORY_NO_ID", rule)
+        val previous = memoryId?.let { vault.recall(it) }.orEmpty()
+        currentCoroutineContext().ensureActive()
         log("FETCHING_API", rule)
         val text = try {
-            http.fetch(draft, rule.prompt(item.input.text))
+            http.fetch(draft, prompt, previous)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if (e is ApiFailure) log("HTTP " + e.status, rule)
             return log("API_ERROR", rule, System.currentTimeMillis() - now)
         }
         log("API_OK", rule, System.currentTimeMillis() - now)
-        dispatch(text)
+        if (dispatch(text) && memoryId != null && options.first().memory) {
+            vault.remember(memoryId, Turn(limitedText(prompt, 2048), limitedText(text, 2048), System.currentTimeMillis()), draft)
+        }
     }
 
     override fun onDestroy() {

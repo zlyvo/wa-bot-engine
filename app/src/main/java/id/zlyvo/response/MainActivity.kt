@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
         val current = entry?.destination?.route ?: "0"
         val chat by api.saved.collectAsState()
         val ready = chat?.valid == true
-        val names = chat?.takeIf { it.valid }?.let { mapOf(it.id to "ChatGPT · " + it.model) }.orEmpty()
+        val names = chat?.takeIf { it.valid }?.let { mapOf(it.id to "AI · " + it.model) }.orEmpty()
         val rules by vm.rules.collectAsState(emptyList())
         val events by vm.events.collectAsState(emptyList())
         val history by vm.history.collectAsState(emptyList())
@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                                                 "Android memberi akses notifikasi. Hanya WhatsApp dan Business yang diproses."))
                                             Button({ permissions() }) { Text(tr("Allow notifications","Izinkan akses notifikasi")) }
                                         }
-                                        if (!ready) OutlinedButton({ go(1) }) { Text(tr("Set up ChatGPT","Atur ChatGPT")) }
+                                        if (!ready) OutlinedButton({ go(1) }) { Text(tr("Set up AI","Atur AI")) }
                                     } }
                                     item {
                                         Panel {
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 1 -> {
                                     item { Panel {
-                                        Heading("ChatGPT")
+                                        Heading("AI")
                                         Hint(tr("OpenAI-compatible · Text replies only", "Kompatibel OpenAI · Hanya balasan teks"))
                                         chat?.let { Text(it.model + " · " + it.effort); Hint(it.endpoint) }
                                         Button({ api.edit(chat ?: ChatConfig()) }) {
@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
                                     item { Button({ editor = Rule(keyword="",reply="") },Modifier.fillMaxWidth()) {
                                         Text(tr("Add rule","Tambah aturan"))
                                     } }
-                                    if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or connect ChatGPT.","Buat balasan lokal atau hubungkan ChatGPT.")) } }
+                                    if (rules.isEmpty()) item { Panel { Hint(tr("Create a local reply or connect AI.","Buat balasan lokal atau hubungkan AI.")) } }
                                     items(rules,key={it.id}) { r -> Panel {
                                         Toggle(r.name.ifBlank { r.keyword }, r.enabled && (r.api.isEmpty() || r.api in names)) {
                                             if (it && (r.approvedFor != r.api || r.api.isNotEmpty() && r.api !in names)) editor=r else vm.save(r.copy(enabled=it))
@@ -227,6 +227,21 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Theme","Tema"),themes[o.theme],themes) { lifecycleScope.launch { saveTheme(it) } }
                                     } }
                                 item { Panel {
+                                    Heading(tr("Excluded groups","Pengecualian grup"))
+                                    Hint(tr("All rules skip these groups. Enter one exact group name per line, ignoring case.",
+                                        "Semua aturan melewati grup ini. Isi satu nama lengkap per baris, tanpa membedakan huruf besar dan kecil."))
+                                    var groups by remember(o.excludedGroups) { mutableStateOf(o.excludedGroups) }
+                                    Field(tr("Group names","Nama grup"), groups, multi = true) { groups = it }
+                                    Button({ lifecycleScope.launch { excludeGroups(groups) } }, enabled = groups != o.excludedGroups) {
+                                        Text(tr("Save exclusions","Simpan pengecualian"))
+                                    }
+                                } }
+                                item { Panel {
+                                    Toggle(tr("AI conversation memory","Memori percakapan AI"), o.memory, vm::memory)
+                                    Hint(tr("Save up to 6 AI exchanges per chat for 24 hours and send them to the selected API. Group members share context. Turning this off clears memory.",
+                                        "Simpan hingga 6 tanya jawab AI per chat selama 24 jam dan kirim ke API pilihan. Konteks grup dipakai bersama. Matikan untuk menghapus memori."))
+                                } }
+                                item { Panel {
                                     Heading(tr("Configuration","Konfigurasi"))
                                     Hint(tr("JSON includes API settings, rules and contact filters. Keep it private. API key, logs and consent are excluded.",
                                         "JSON berisi setelan API, aturan dan filter kontak. Simpan secara pribadi. Kunci API, log dan izin tidak disertakan."))
@@ -259,7 +274,7 @@ class MainActivity : ComponentActivity() {
                                         Hint(if (exempt) tr("Battery unrestricted","Baterai tanpa batasan") else tr("Battery optimization on","Optimasi baterai aktif"))
                                         TextButton({ permissions() }) { Text(tr("Notification access","Akses notifikasi")) }
                                         TextButton({ erase=true }) { Text(tr("Erase all data","Hapus semua data"),color=MaterialTheme.colorScheme.error) }
-                                        Hint("WA Bot Engine · 4.0")
+                                        Hint("WA Bot Engine · 4.1")
                                     } }
                                 }
                             }

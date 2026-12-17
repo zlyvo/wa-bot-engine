@@ -52,18 +52,23 @@ data class ChatConfig(
     override fun toString() = "ChatConfig(redacted)"
 }
 
-fun chatRequest(chat: ChatConfig, prompt: String): Request {
+fun chatRequest(chat: ChatConfig, prompt: String, history: List<Turn> = emptyList()): Request {
     require(chat.valid && prompt.isNotBlank())
     val url = chat.url()
     val body = buildJsonObject {
         put("model", chat.model)
+        val messages = buildJsonArray {
+            history.forEach { turn ->
+                addJsonObject { put("role", "user"); put("content", turn.prompt) }
+                addJsonObject { put("role", "assistant"); put("content", turn.answer) }
+            }
+            addJsonObject { put("role", "user"); put("content", prompt) }
+        }
         if (url.encodedPath.endsWith("/responses")) {
-            put("input", prompt)
+            if (history.isEmpty()) put("input", prompt) else put("input", messages)
             if (chat.effort != "auto") putJsonObject("reasoning") { put("effort", chat.effort) }
         } else {
-            putJsonArray("messages") {
-                addJsonObject { put("role", "user"); put("content", prompt) }
-            }
+            put("messages", messages)
             if (chat.effort != "auto") put("reasoning_effort", chat.effort)
         }
     }
@@ -99,8 +104,8 @@ class HttpEngine @Inject constructor() {
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).callTimeout(90, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build()
 
-    suspend fun fetch(chat: ChatConfig, prompt: String): String =
-        client.newCall(chatRequest(chat, prompt)).awaitBody { response ->
+    suspend fun fetch(chat: ChatConfig, prompt: String, history: List<Turn> = emptyList()): String =
+        client.newCall(chatRequest(chat, prompt, history)).awaitBody { response ->
             if (!response.isSuccessful) throw ApiFailure(response.code)
             val source = requireNotNull(response.body).source()
             require(!source.request(1_048_577L))

@@ -142,11 +142,12 @@ private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
 
-data class Options(val active: Boolean = false, val seconds: Int = 3, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false)
+data class Options(val active: Boolean = false, val seconds: Int = 3, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false,
+    val excludedGroups: String = "", val memory: Boolean = false)
 
 val Context.options get() = store.data.map {
     Options(it[running] ?: false, it[delaySeconds] ?: 3, it[themeChoice] ?: 0,
-        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false)
+        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false, it[excludedKey].orEmpty(), it[memoryKey] ?: false)
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
@@ -167,4 +168,15 @@ suspend fun Context.applyLimits(o: Options) {
         it[daysKey] = o.days
         it[languageKey] = o.indonesian
     }
+}
+
+private val excludedKey = stringPreferencesKey("excluded_groups")
+private val memoryKey = booleanPreferencesKey("remember")
+
+suspend fun Context.excludeGroups(names: String) {
+    store.edit { it[excludedKey] = names.lineSequence().map(String::trim).filter(String::isNotBlank).distinct().joinToString("\n") }
+}
+
+suspend fun Context.setMemory(enabled: Boolean) {
+    store.edit { it[memoryKey] = enabled }
 }

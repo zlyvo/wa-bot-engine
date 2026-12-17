@@ -32,7 +32,7 @@ class RemoteInputTextSender(
     }
 }
 
-data class Envelope(val chat: String, val input: Incoming, val sender: MessageSender?) {
+data class Envelope(val chat: String, val input: Incoming, val sender: MessageSender?, val memoryId: String? = null) {
     val key get() = digest(chat, input.timestamp.toString(), input.sender, input.text)
 }
 
@@ -57,13 +57,20 @@ class NotificationAdapter(private val context: Context) {
         val grouped = style?.isGroupConversation == true || group.isNotBlank()
         val id = n.shortcutId ?: group.ifBlank { sbn.tag ?: title.ifBlank { sbn.key } }
         val chat = digest(pkg, sbn.user.toString(), id)
+        // Do not merge chats on display name alone.
+        fun memoryId(personId: String? = null): String? {
+            val stable = n.shortcutId?.takeIf { it.isNotBlank() }
+                ?: (if (!grouped) personId else null)?.takeIf { it.isNotBlank() }
+                ?: sbn.tag?.takeIf { it.contains("@") } ?: return null
+            return digest(pkg, sbn.user.toString(), grouped.toString(), stable)
+        }
         if (style != null && style.messages.isNotEmpty()) {
             return style.messages.mapNotNull { m ->
                 val who = m.person ?: return@mapNotNull null
                 if (who == style.user || who.key != null && who.key == style.user.key) return@mapNotNull null
                 val body = m.text?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val phone = who.uri?.takeIf { it.startsWith("tel:") }?.removePrefix("tel:").orEmpty()
-                Envelope(chat, Incoming(body, who.name?.toString().orEmpty(), group, m.timestamp, pkg, phone, grouped), target)
+                Envelope(chat, Incoming(body, who.name?.toString().orEmpty(), group, m.timestamp, pkg, phone, grouped), target, memoryId(who.uri ?: who.key))
             }
         }
         // Legacy notifications lack structured authors. Skip summaries and reply echoes.
@@ -72,6 +79,6 @@ class NotificationAdapter(private val context: Context) {
             n.extras.containsKey(Notification.EXTRA_TEXT_LINES)) return emptyList()
         val text = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: return emptyList()
-        return listOf(Envelope(chat, Incoming(text, title, group, n.`when`, pkg, isGroup = grouped), target))
+        return listOf(Envelope(chat, Incoming(text, title, group, n.`when`, pkg, isGroup = grouped), target, memoryId()))
     }
 }

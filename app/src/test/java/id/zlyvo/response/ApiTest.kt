@@ -53,4 +53,15 @@ class ApiTest {
         }
         assertNotEquals(chat.id, chat.copy(endpoint = "https://other.test").id)
     }
+
+    @Test fun bothFormatsIncludePriorTurns() {
+        for ((endpoint, field) in listOf("chat/completions" to "messages", "responses" to "input")) {
+            val buf = okio.Buffer()
+            val c = chat.copy(endpoint = chat.endpoint + "/" + endpoint)
+            chatRequest(c, "next", listOf(Turn("previous","answer",1))).body!!.writeTo(buf)
+            val sequence = Json.parseToJsonElement(buf.readUtf8()).jsonObject.getValue(field).jsonArray
+            assertEquals(listOf("user","assistant","user"),sequence.map { it.jsonObject.getValue("role").jsonPrimitive.content })
+            assertEquals(listOf("previous","answer","next"),sequence.map { it.jsonObject.getValue("content").jsonPrimitive.content })
+        }
+    }
 }

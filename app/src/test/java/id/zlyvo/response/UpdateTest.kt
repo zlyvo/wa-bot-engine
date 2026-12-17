@@ -26,9 +26,26 @@ class UpdateTest {
         assertEquals("unlinked",old.rules.single().api)
     }
 
-    @Test fun quoteAndPrompt() {
+    @Test fun plainReplyAndPrompt() {
         assertEquals("hello",rule.prompt(" .TeSt hello "))
-        assertEquals("> .test hello\n\nHi",quotedReply(".test\nhello","Hi"))
-        assertTrue(quotedReply("hello", "😄".repeat(5000)).length <= 4096)
+        assertEquals("Hi",limitedText("Hi"))
+        assertTrue(limitedText("😄".repeat(5000)).length <= 4096)
+    }
+
+    @Test fun excludedGroupsOnly() {
+        val o = Options(excludedGroups="Work Team\n Friends ")
+        assertTrue(o.excludes(Incoming("hi",group="friends")))
+        assertFalse(o.excludes(Incoming("hi",sender="Friends")))
+        assertFalse(o.excludes(Incoming("hi",group="Friends 2")))
+    }
+
+    @Test fun contextIsBoundedAndIsolated() {
+        var chats: Conversations = emptyMap()
+        repeat(8) { chats = chats.append("a", Turn("q$it","a",it.toLong())) }
+        chats = chats.append("b", Turn("other","b",9))
+        assertEquals(6,chats.getValue("a").size)
+        assertEquals("q2",chats.getValue("a").first().prompt)
+        assertEquals("other",chats.getValue("b").single().prompt)
+        assertTrue(chats.recent(86_400_010).isEmpty())
     }
 }

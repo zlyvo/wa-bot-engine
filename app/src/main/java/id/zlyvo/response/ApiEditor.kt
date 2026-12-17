@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 fun ApiEditor(vm: ApiViewModel, value: ChatConfig) {
     val saved by vm.saved.collectAsState()
     var remove by remember { mutableStateOf(false) }
-    FullEditor({ vm.edit(null) }, "ChatGPT", { vm.submit(value) }, value.valid && !vm.busy) {
+    FullEditor({ vm.edit(null) }, "AI", { vm.submit(value) }, value.valid && !vm.busy) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Panel {

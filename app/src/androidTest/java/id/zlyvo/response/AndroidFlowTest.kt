@@ -83,7 +83,13 @@ class AndroidFlowTest {
         runBlocking {
             vault.save(chat)
             assertEquals(chat, vault.chat.first())
+            val turn = Turn("previous","reply",System.currentTimeMillis())
+            vault.remember("a",turn,chat)
             vault.purgeLegacy()
+            assertEquals(listOf(turn), vault.recall("a"))
+            assertTrue(vault.recall("b").isEmpty())
+            vault.clearMemory()
+            assertTrue(vault.recall("a").isEmpty())
             assertEquals(chat, vault.chat.first())
             vault.save(null)
             assertNull(vault.chat.first())

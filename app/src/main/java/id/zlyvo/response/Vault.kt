@@ -58,10 +58,37 @@ class Vault @Inject constructor(app: Application) {
         Unit
     }
 
+    private val history = stringPreferencesKey("chat.memory.v1")
+
+    private fun decode(prefs: Preferences): Conversations = prefs[history]?.let {
+        Json.decodeFromString<Conversations>(decrypt(history.name, it))
+    }.orEmpty()
+
+    suspend fun recall(id: String): List<Turn> = withContext(Dispatchers.IO) {
+        decode(store.data.first()).recent(System.currentTimeMillis())[id].orEmpty()
+    }
+
+    suspend fun remember(id: String, turn: Turn, expected: ChatConfig) = withContext(Dispatchers.IO) {
+        store.edit { prefs ->
+            val current = prefs[config]?.let { Json.decodeFromString<ChatConfig>(decrypt(config.name, it)) }
+            if (current == expected) {
+                val next = decode(prefs).append(id, turn)
+                prefs[history] = encrypt(history.name, Json.encodeToString(next))
+            }
+        }
+        Unit
+    }
+
+    suspend fun clearMemory() {
+        store.edit { it.remove(history) }
+    }
+
     suspend fun purgeLegacy() {
         store.edit { prefs ->
             val saved = prefs[config]
+            val turns = decode(prefs).recent(System.currentTimeMillis())
             prefs.clear()
+            if (turns.isNotEmpty()) prefs[history] = encrypt(history.name, Json.encodeToString(turns))
             if (saved != null) prefs[config] = saved
         }
     }

@@ -1,10 +1,10 @@
-# WA Bot Engine 4.0
+# WA Bot Engine 4.1
 
 Balasan WhatsApp dan WhatsApp Business berupa teks lokal atau teks dari satu layanan kompatibel OpenAI. Android 8 ke atas. Bahasa bawaan Inggris, tersedia Bahasa Indonesia di Settings → Language.
 
 ## Instalasi
 
-Unduh **WA-Bot-Engine-v4.0-debug** dari [GitHub Actions](https://github.com/zlyvo/whatsapp-response/actions/workflows/android.yml), ekstrak ZIP lalu pasang APK. Setiap runner dapat memakai sertifikat debug berbeda. Ekspor konfigurasi lewat Settings di versi lama sebelum mencopot aplikasi jika Android menolak pembaruan.
+Gunakan APK release yang ditandatangani. Saat pindah dari APK debug 4.0, ekspor konfigurasi di Settings, copot versi lama, instal 4.1, impor, lalu isi kembali kunci dan periksa izin. Mulai 4.1, instal APK berikutnya dengan sertifikat yang sama langsung di atas versi terpasang.
 
 1. Di Home, izinkan akses notifikasi. Pastikan notifikasi WhatsApp aktif dan menampilkan isi pesan serta tombol balas.
 2. Untuk balasan tetap, pilih Rules → Add rule → Local text. Untuk AI, buka API → Configure API.
@@ -14,17 +14,22 @@ Unduh **WA-Bot-Engine-v4.0-debug** dari [GitHub Actions](https://github.com/zlyv
 
 ## Batasan dan privasi
 
-- Balasan diawali kutipan teks dengan tanda `>` (hingga 180 karakter). Android RemoteInput tidak memberikan ID pesan untuk membuat kutipan WhatsApp yang dapat diketuk. Balasan dibatasi 4096 karakter. Aplikasi tidak mengunduh atau mengirim lampiran.
+- Balasan langsung berupa teks hingga 4096 karakter.
+- Di Settings → Excluded groups, ketik satu nama grup lengkap per baris, lalu simpan. Nama yang sama di kedua aplikasi ikut diblokir. Perbarui daftar bila grup berganti nama. Nama grup berasal dari notifikasi. Jika ada pengecualian, grup yang terdeteksi tanpa judul akan dilewati.
+- Settings → AI conversation memory menyimpan konteks terenkripsi jika diaktifkan. Maksimum 6 pasang pertanyaan dan jawaban AI yang diteruskan per percakapan, masing-masing dipotong hingga 2048 karakter, untuk 40 percakapan terbaru. Konteks berusia lebih dari 24 jam tidak digunakan dan dibersihkan saat startup atau penulisan berikutnya. Semua anggota satu grup berbagi konteks. Memori ikut dikirim pada permintaan berikutnya dan dapat menambah biaya. Nonaktifkan untuk menghapusnya. Menyimpan ulang koneksi juga menghapus memori.
+- Tanpa identitas percakapan yang cukup jelas, bot bekerja tanpa memori (MEMORY_NO_ID). Ekspor menyertakan daftar pengecualian grup. Memori percakapan tidak ikut diekspor.
 - Tanpa notifikasi yang bisa dibalas, bot melewati pesan. DISPATCHED hanya berarti aksi telah diteruskan ke Android. Periksa kompatibilitas WhatsApp pada HP sendiri.
 - API key disimpan terenkripsi. Hindari memasukkan rahasia ke URL atau aturan. Ekspor menyertakan endpoint, model, effort, aturan, dan filter kontak. Simpan berkas secara pribadi. Kunci, riwayat, dan persetujuan tidak disertakan.
 - Impor membuat salinan aturan nonaktif. Konfigurasi koneksi diimpor jika belum ada koneksi. Masukkan kembali kunci dan periksa persetujuan. Aturan API versi lama perlu dihubungkan ulang. Pengaturan jeda yang sudah disimpan tetap berlaku.
 
 ## Build
 
-GitHub Actions membuat APK pada push ke main. Untuk build lokal gunakan JDK 17 dan Android SDK 35.
+Pemilik repositori perlu menyimpan isi berkas privat WA_BOT_SIGNING.txt satu kali di Settings → Secrets and variables → Actions → New repository secret dengan nama WA_BOT_SIGNING. Jangan unggah berkas ini ke repositori atau bagikan isinya. Simpan cadangan privat. Tanpa secret, CI hanya menghasilkan artefak unsigned yang belum bisa dipasang. Setelah secret terpasang, jalankan ulang workflow Android APK pada main.
+
+Gunakan applicationId yang sama, naikkan versionCode untuk setiap rilis, dan pertahankan kunci privat. Skrip penandatanganan memeriksa sidik sertifikat sebelum publikasi. Untuk build lokal gunakan JDK 17 dan Android SDK 35.
 
 ```sh
-bash gradlew testDebugUnitTest lintDebug assembleDebug
+bash gradlew testDebugUnitTest lintDebug assembleRelease
 bash gradlew connectedDebugAndroidTest
 ```
 
