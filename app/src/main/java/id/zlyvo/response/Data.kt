@@ -224,3 +224,17 @@ suspend fun Context.setMemory(enabled: Boolean) {
 private val accentKey = stringPreferencesKey("accent")
 val Context.accentName get() = store.data.map { it[accentKey] }
 suspend fun Context.saveAccent(name: String) { store.edit { it[accentKey] = name } }
+
+private val watermarkEnabled = booleanPreferencesKey("watermark.enabled")
+private val watermarkText = stringPreferencesKey("watermark.text")
+val Context.watermark get() = store.data.map {
+    Watermark(it[watermarkEnabled] ?: true, it[watermarkText] ?: DEFAULT_WATERMARK)
+}
+
+suspend fun Context.enableWatermark(enabled: Boolean) {
+    store.edit { it[watermarkEnabled] = enabled }
+}
+
+suspend fun Context.saveWatermark(text: String) {
+    store.edit { it[watermarkText] = text.trim().take(160).ifBlank { DEFAULT_WATERMARK } }
+}

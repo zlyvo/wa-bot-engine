@@ -33,7 +33,7 @@ fun FeedbackSheet(kind: Feedback, title: String, detail: String, dismiss: () -> 
                     Feedback.SENDING -> R.drawable.line_send
                     else -> R.drawable.line_warning
                 }
-                Glyph(icon, 38, Coal)
+                Glyph(icon, 38, color.foreground())
             }
             Text(title, style = MaterialTheme.typography.headlineSmall,textAlign = TextAlign.Center)
             if (detail.isNotBlank()) Text(detail, style=MaterialTheme.typography.bodyMedium, textAlign=TextAlign.Center,

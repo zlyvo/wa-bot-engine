@@ -62,6 +62,7 @@ fun TabBar(tabs: List<String>, current: String, select: (Int) -> Unit) {
 fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, activate: (Boolean) -> Unit,
                  permissions: () -> Unit, settings: () -> Unit) {
     val accent = MaterialTheme.colorScheme.tertiary
+    val signal = if (accent.foreground() == Color.White) androidx.compose.ui.graphics.lerp(accent, Color.White, .5f) else accent
     val running = o.active && granted && connected && (o.regular || o.business)
     val status = when {
         !o.active -> tr("Service off","Layanan nonaktif")
@@ -82,15 +83,15 @@ fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, 
                             val pulse = rememberInfiniteTransition(label = "service")
                             val phase by pulse.animateFloat(0f,1f,infiniteRepeatable(tween(1500, easing = LinearEasing)),label="pulse")
                             Canvas(Modifier.size(16.dp)) {
-                                drawCircle(accent.copy(alpha = 0.6f * (1-phase)), (4 + phase * 4).dp.toPx())
-                                drawCircle(accent, 3.dp.toPx())
+                                drawCircle(signal.copy(alpha = 0.6f * (1-phase)), (4 + phase * 4).dp.toPx())
+                                drawCircle(signal, 3.dp.toPx())
                             }
                         } else Box(Modifier.padding(3.dp).size(8.dp).background(Color(0xFFA6A6AC),CircleShape))
                         Text(status, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDDDDDE))
                     }
                 }
                 Switch(o.active, activate, Modifier.semantics { contentDescription = "Service" }, colors = SwitchDefaults.colors(checkedTrackColor = accent,
-                    checkedThumbColor = Coal, uncheckedTrackColor = Color(0xFF535359),
+                    checkedThumbColor = accent.foreground(), uncheckedTrackColor = Color(0xFF535359),
                     uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
             }
             if (!granted || (!o.regular && !o.business) || (o.active && !connected)) {
@@ -103,7 +104,7 @@ fun ServicePanel(o: Options, granted: Boolean, connected: Boolean, queued: Int, 
                 }
                 val chooseApp = granted && !o.regular && !o.business
                 Button(if (chooseApp) settings else permissions, Modifier.fillMaxWidth().heightIn(min=46.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Coal)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.foreground())) {
                     Text(when {
                         chooseApp -> tr("Select apps","Pilih aplikasi")
                         granted -> tr("Notification access","Akses notifikasi")
@@ -139,7 +140,7 @@ fun Metrics(stats: Map<String, Int>, days: Int, open: (String) -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.size(26.dp).background(if (i == 0) palette.tertiary else palette.background,
                                 MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
-                                Glyph(icons[i],16,if(i == 0) Coal else palette.onSurface)
+                                Glyph(icons[i],16,if(i == 0) palette.onTertiary else palette.onSurface)
                             }
                             Text(labels[i], style = MaterialTheme.typography.labelLarge)
                         }

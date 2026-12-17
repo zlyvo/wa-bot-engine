@@ -131,7 +131,9 @@ class ReplyService : NotificationListenerService() {
                 return false
             }
             currentCoroutineContext().ensureActive()
-            val result = sender.send(limitedText(text))
+            val message = formatReply(text, watermark.first(), ai = draft != null)
+            currentCoroutineContext().ensureActive()
+            val result = sender.send(message)
             log(result.name, rule, System.currentTimeMillis() - now)
             if (result == Dispatch.DISPATCHED) dao.markSent(item.key)
             return result == Dispatch.DISPATCHED

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import android.view.WindowManager
 
 val LocalId = compositionLocalOf { false }
 @Composable fun tr(en: String, id: String) = if (LocalId.current) id else en
@@ -33,7 +32,7 @@ private val type = Typography().let {
 }
 
 @Composable
-fun AppTheme(o: Options, accent: Accent, content: @Composable () -> Unit) {
+fun AppTheme(o: Options, accent: Color, content: @Composable () -> Unit) {
     val dark = o.theme == 2 || o.theme == 0 && isSystemInDarkTheme()
     val view = LocalView.current
     SideEffect {
@@ -50,7 +49,7 @@ fun AppTheme(o: Options, accent: Accent, content: @Composable () -> Unit) {
     val line = if (dark) Color(0xFF343437) else Color(0xFFE5E5E2)
     val subtle = if (dark) Color(0xFFBBBBBE) else Color(0xFF606064)
     val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        tertiary = accent.color, onTertiary = Coal,
+        tertiary = accent, onTertiary = accent.foreground(),
         primary = ink, onPrimary = bg, primaryContainer = line, onPrimaryContainer = ink,
         secondaryContainer = line, onSecondaryContainer = ink, secondary = ink, onSecondary = bg,
         background = bg, onBackground = ink, surface = paper, onSurface = ink,
@@ -78,14 +77,6 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
 fun FullEditor(close: () -> Unit, title: String, save: (() -> Unit)?, enabled: Boolean = true,
                content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
-    val window = generateSequence(LocalView.current.context) { (it as? android.content.ContextWrapper)?.baseContext }
-        .filterIsInstance<android.app.Activity>().first().window
-    DisposableEffect(window) {
-        val secure = WindowManager.LayoutParams.FLAG_SECURE
-        val wasSecure = window.attributes.flags and secure != 0
-        window.addFlags(secure)
-        onDispose { if (!wasSecure) window.clearFlags(secure) }
-    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("editor")) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),

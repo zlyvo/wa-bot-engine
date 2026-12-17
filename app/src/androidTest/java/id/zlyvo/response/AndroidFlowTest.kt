@@ -17,6 +17,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidFlowTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
+    @org.junit.Before fun awaitLaunch() {
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Service").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     private fun click(label: String) {
         ui.waitUntil(10000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
@@ -29,6 +32,9 @@ class AndroidFlowTest {
         click("API")
         click("Configure API")
         ui.onNodeWithText("API key").performTextInput("key")
+        ui.runOnIdle {
+            assertEquals(0, ui.activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         ui.onNodeWithText("Model").performTextInput("sample")
         ui.onNodeWithText("System instruction (optional)").performScrollTo().performTextInput("Be concise")
         ui.onNodeWithText("Test connection").performScrollTo().assertIsEnabled()
@@ -89,6 +95,29 @@ class AndroidFlowTest {
         ui.onNodeWithText("neoxr.eu").performScrollTo().assertHasClickAction()
     }
 
+    @Test fun customAccentAndWatermark() {
+        val app = ui.activity.application
+        click("Settings")
+        val page = ui.onNodeWithTag("page4")
+        page.performScrollToNode(hasText("Custom color"))
+        ui.onNodeWithText("Custom color").performScrollTo().performClick()
+        ui.onNodeWithText("HEX (#RRGGBB)").performTextReplacement("#123456")
+        ui.onNodeWithText("Apply").performScrollTo().performClick()
+        ui.waitUntil(5000) { runBlocking { app.accentName.first() == "#123456" } }
+        assertEquals(androidx.compose.ui.graphics.Color.White,resolveAccent("#123456").foreground())
+        page.performScrollToNode(hasText("Watermark text"))
+        ui.onNodeWithText("Watermark text").performScrollTo().performTextReplacement("Support")
+        ui.onNodeWithText("Save watermark").performScrollTo().performClick()
+        ui.waitUntil(5000) { runBlocking { app.watermark.first().text == "Support" } }
+        runBlocking {
+            app.enableWatermark(false)
+            assertFalse(app.watermark.first().enabled)
+            app.saveWatermark(DEFAULT_WATERMARK)
+            app.enableWatermark(true)
+            app.saveAccent("LIME")
+        }
+    }
+
     @Test fun clearingLogsKeepsCooldownAndDeduplication() {
         val db = ReplyDatabase.open(ui.activity)
         val now = System.currentTimeMillis()
@@ -120,6 +149,10 @@ class AndroidFlowTest {
         runBlocking { vault.save(p); db.save(rule) }
         try {
             click("API")
+            click("Create rule")
+            ui.onNodeWithText("Save").assertIsEnabled()
+            ui.onNodeWithText("I agree to send matching data to this API").assertDoesNotExist()
+            click("Close")
             click("Edit rule · Saved rule")
             ui.onNodeWithText("Save").assertIsEnabled()
             ui.onNodeWithText("Rule name").performTextReplacement("Updated rule")

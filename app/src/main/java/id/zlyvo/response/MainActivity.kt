@@ -74,16 +74,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(true)
+        val sounds = runCatching { ServiceSounds(applicationContext) }.getOrNull()
         setContent {
-            val config by vm.settings.collectAsState(Options())
+            DisposableEffect(Unit) { onDispose { sounds?.release() } }
+            var launching by rememberSaveable { mutableStateOf(savedInstanceState == null) }
+            val loaded by vm.settings.collectAsState<Options, Options?>(null)
+            val config = loaded ?: Options()
             val selected by remember { accentName }.collectAsState(null)
-            val accent = Accent.entries.firstOrNull { it.name == selected } ?: Accent.LIME
-            AppTheme(config, accent) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Screens(config, accent) } }
+            AppTheme(config, resolveAccent(selected)) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    if (launching) LaunchScreen(loaded != null) { launching = false }
+                    else Screens(config, selected, sounds)
+                }
+            }
         }
     }
 
     @Composable
-    private fun Screens(o: Options, accent: Accent) {
+    private fun Screens(o: Options, selected: String?, sounds: ServiceSounds?) {
+        val accent = MaterialTheme.colorScheme.tertiary
+        val onAccent = MaterialTheme.colorScheme.onTertiary
         val nav = rememberNavController()
         val tabs = listOf(tr("Home","Beranda"),"API",tr("Rules","Aturan"),tr("Logs","Log"),tr("Settings","Setelan"))
         val entry by nav.currentBackStackEntryAsState()
@@ -168,7 +179,10 @@ class MainActivity : ComponentActivity() {
                             }
                             when (i) {
                                 0 -> {
-                                    item { ServicePanel(o, granted, connected, queued, vm::activate, ::permissions) { go(4) } }
+                                    item { ServicePanel(o, granted, connected, queued, { active ->
+                                        vm.activate(active)
+                                        sounds?.play(active)
+                                    }, ::permissions) { go(4) } }
                                     item {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Metrics(counts.associate { it.status to it.total }, o.days) { filter = it; go(3) }
@@ -194,8 +208,8 @@ class MainActivity : ComponentActivity() {
                                         Surface(color = Coal, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
                                             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                    Box(Modifier.size(42.dp).background(accent.color, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
-                                                        Glyph(R.drawable.line_api,24,Coal)
+                                                    Box(Modifier.size(42.dp).background(accent, MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
+                                                        Glyph(R.drawable.line_api,24,onAccent)
                                                     }
                                                     Text(chat?.model?.takeIf { it.isNotBlank() } ?: tr("AI connection","Koneksi AI"),
                                                         style = MaterialTheme.typography.titleLarge)
@@ -204,7 +218,7 @@ class MainActivity : ComponentActivity() {
                                                     tr("Connect an OpenAI-compatible API for text replies.", "Gunakan API kompatibel OpenAI untuk balasan teks."),
                                                     color = Color(0xFFDCDCDD),style=MaterialTheme.typography.bodyMedium)
                                                 Button({ api.edit(chat ?: ChatConfig()) }, Modifier.fillMaxWidth().heightIn(min=48.dp),
-                                                    colors=ButtonDefaults.buttonColors(containerColor=accent.color,contentColor=Coal)) {
+                                                    colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=onAccent)) {
                                                     Text(tr("Configure API","Atur API"),Modifier.weight(1f))
                                                     Glyph(R.drawable.line_next)
                                                 }
@@ -232,7 +246,7 @@ class MainActivity : ComponentActivity() {
                                         tr("Choose a trigger and a local or AI reply.","Pilih pemicu dan balasan lokal atau AI.")) }
                                     items(rules,key={it.id}) { r -> Panel {
                                         Toggle(r.name.ifBlank { r.keyword }, r.enabled && (r.api.isEmpty() || r.api in names)) {
-                                            if (it && (r.approvedFor != r.api || r.api.isNotEmpty() && r.api !in names)) editor=r else vm.save(r.copy(enabled=it))
+                                            if (it && (r.approvedFor != r.api || r.api.isNotEmpty() && r.api !in names)) editor=r.copy(enabled=true) else vm.save(r.copy(enabled=it))
                                         }
                                         Hint("${r.mode.title()}  ·  ${r.keyword}  ·  P${r.priority}")
                                         Text(if (r.api.isEmpty()) r.reply else "API · " + (names[r.api] ?: tr("Relink required","Hubungkan ulang")))
@@ -277,8 +291,9 @@ class MainActivity : ComponentActivity() {
                                         Pick(tr("Language","Bahasa"),langs[if(o.indonesian) 1 else 0],langs) { limits(o.copy(indonesian=it==1)) }
                                         val themes = listOf(tr("System","Sistem"),tr("Light","Terang"),tr("Dark","Gelap"))
                                         Pick(tr("Theme","Tema"),themes[o.theme],themes) { lifecycleScope.launch { saveTheme(it) } }
-                                        AccentPicker(accent) { lifecycleScope.launch { saveAccent(it.name) } }
+                                        AccentPicker(selected) { lifecycleScope.launch { saveAccent(it) } }
                                     } }
+                                item { WatermarkPanel() }
                                 item { Panel {
                                     Toggle(tr("AI conversation memory","Memori percakapan AI"), o.memory, vm::memory)
                                     Hint(tr("Save up to 6 AI exchanges per chat for 24 hours and send them to the selected API. Group members share context. Turning this off clears memory.",
