@@ -2,6 +2,8 @@
 set -euo pipefail
 umask 077
 : "${WA_BOT_SIGNING:?Set the private WA_BOT_SIGNING secret}"
+WA_BOT_SIGNING="$(printf '%s' "$WA_BOT_SIGNING" | tr -d '[:space:]')"
+[[ "$WA_BOT_SIGNING" == *:* ]] || exit 1
 temp=$(mktemp -d)
 trap 'rm -f "$temp/key.p12" "$temp/pass"; rmdir "$temp"' EXIT
 printf '%s' "${WA_BOT_SIGNING%%:*}" > "$temp/pass"

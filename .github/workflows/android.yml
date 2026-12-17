@@ -31,10 +31,8 @@ jobs:
         run: |
           input=app/build/outputs/apk/release/app-release-unsigned.apk
           name=WA-Bot-Engine-v4.2
-          if [ -n "$WA_BOT_SIGNING" ]; then
-            bash .github/sign-apk.sh "$input" "$name.apk"
-          else
-            echo "::warning::WA_BOT_SIGNING unavailable. This artifact requires signing before installation."
+          if [ -z "$WA_BOT_SIGNING" ] || ! bash .github/sign-apk.sh "$input" "$name.apk" 2>/dev/null; then
+            echo "::warning::WA_BOT_SIGNING missing or invalid. This artifact requires signing before installation."
             name="$name-unsigned"
             cp "$input" "$name.apk"
           fi
