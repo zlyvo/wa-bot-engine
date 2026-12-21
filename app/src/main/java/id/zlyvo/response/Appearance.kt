@@ -50,37 +50,153 @@ fun resolveAccent(value: String?): Color {
 fun AccentPicker(selected: String?, select: (String) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val current = resolveAccent(selected)
+    val palette = MaterialTheme.colorScheme
     val preset = Accent.entries.firstOrNull { it.color == current }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Accent color","Warna aksen"), Modifier.weight(1f))
-        Hint(preset?.let { tr(it.en,it.id) } ?: current.hex())
+        Text(tr("Accent color", "Warna aksen"), Modifier.weight(1f))
+        Text(
+            preset?.let { tr(it.en, it.id) } ?: current.hex(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.onSurfaceVariant
+        )
     }
     Column(Modifier.selectableGroup()) {
         Accent.entries.chunked(4).forEach { row ->
-            Row {
+            Row(Modifier.fillMaxWidth()) {
                 row.forEach { accent ->
-                    val name = tr(accent.en,accent.id)
+                    val name = tr(accent.en, accent.id)
                     val active = preset == accent
-                    Box(Modifier.weight(1f).height(50.dp).semantics { contentDescription = name }
-                        .selectable(active, interactionSource = remember { MutableInteractionSource() },
-                            indication = null, role = Role.RadioButton) { select(accent.name) },
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(44.dp)
-                            .then(if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                            .padding(4.dp).background(accent.color, CircleShape), contentAlignment = Alignment.Center) {
-                            if (active) Glyph(R.drawable.line_match, 21, Coal)
+                    Box(
+                        Modifier.weight(1f).height(50.dp).semantics { contentDescription = name }
+                            .selectable(
+                                active,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.RadioButton
+                            ) { select(accent.name) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val ring = if (active) {
+                            Modifier.border(1.5.dp, palette.onSurface.copy(alpha = 0.24f), CircleShape)
+                        } else Modifier
+                        Box(
+                            Modifier.size(44.dp).then(ring).padding(4.dp)
+                                .background(accent.color, CircleShape)
+                                .border(1.dp, palette.onSurface.copy(alpha = 0.10f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (active) Glyph(R.drawable.line_match, 21, accent.color.foreground())
                         }
                     }
                 }
+                if (row.size < 4) Spacer(Modifier.weight((4 - row.size).toFloat()))
             }
         }
     }
-    OutlinedButton({ editing = true }, Modifier.fillMaxWidth().heightIn(min=48.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Box(Modifier.size(20.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant,CircleShape).background(current,CircleShape))
+    OutlinedButton(
+        { editing = true },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        border = BorderStroke(1.dp, palette.onSurface.copy(alpha = 0.14f))
+    ) {
+        Box(
+            Modifier.size(20.dp)
+                .border(1.dp, palette.onSurface.copy(alpha = 0.10f), CircleShape)
+                .background(current, CircleShape)
+        )
         Spacer(Modifier.width(10.dp))
-        Text(tr("Custom color","Warna kustom"))
+        Text(tr("Custom color", "Warna kustom"))
     }
     if (editing) ColorEditor(current, { editing = false }) { select(it); editing = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemePicker(themeMode: String, onSelect: (String) -> Unit) {
+    val themes = listOf(
+        "system" to tr("System", "Sistem"),
+        "dark_blur" to "Dark Blur",
+        "light_blur" to "Light Blur",
+        "light" to tr("Light", "Terang"),
+        "dark" to tr("Dark", "Gelap"),
+        "amoled" to "AMOLED"
+    )
+    val selectedTheme = resolveTheme(themeMode, isSystemInDarkTheme())
+    Text(
+        tr("Theme", "Tema"),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        themes.forEach { (id, label) ->
+            FilterChip(
+                selected = selectedTheme.id == id,
+                onClick = { onSelect(id) },
+                label = { Text(label) }
+            )
+        }
+    }
+}
+
+@Composable
+fun PersonalizeControls(
+    o: Options,
+    onFont: (Boolean) -> Unit,
+    onShape: (String) -> Unit,
+    onScale: (Int) -> Unit
+) {
+    Text(
+        tr("Font", "Huruf"),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+    )
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            false to "Plus Jakarta Sans",
+            true to tr("System font", "Huruf sistem")
+        ).forEach { (system, label) ->
+            FilterChip(
+                selected = o.systemFont == system,
+                onClick = { onFont(system) },
+                label = { Text(label) }
+            )
+        }
+    }
+    Text(
+        tr("Text size", "Ukuran teks") + " · ${o.textScale}%",
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+    )
+    Slider(
+        value = o.textScale.toFloat(),
+        onValueChange = { onScale(it.roundToInt()) },
+        valueRange = 80f..140f,
+        modifier = Modifier.semantics { contentDescription = "Text size" }
+    )
+    Text(
+        tr("Card corners", "Sudut kartu"),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+    )
+    val shapes = listOf(
+        "square" to tr("Square", "Kotak"),
+        "soft" to tr("Soft", "Lembut"),
+        "round" to tr("Round", "Bulat")
+    )
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        shapes.forEach { (id, label) ->
+            FilterChip(
+                selected = o.cardShape == id,
+                onClick = { onShape(id) },
+                label = { Text(label) }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,12 +244,9 @@ private fun ColorEditor(initial: Color, close: () -> Unit, apply: (String) -> Un
 fun AboutPanel() {
     val handler = LocalUriHandler.current
     var failed by remember { mutableStateOf(false) }
-    Panel {
-        Heading(tr("About","Tentang"))
+    Panel(tr("About","Tentang")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(46.dp).background(Coal, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-                Glyph(R.drawable.bot_mark, 28, Color.White)
-            }
+            BotLogo(46)
             Column {
                 Heading("WA Bot Engine")
                 Hint(tr("Version","Versi") + " " + BuildConfig.VERSION_NAME)

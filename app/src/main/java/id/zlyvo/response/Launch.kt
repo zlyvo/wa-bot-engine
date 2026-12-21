@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -27,16 +26,19 @@ fun LaunchScreen(ready: Boolean, finish: () -> Unit) {
             finish()
         }
     }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(88.dp).background(Coal,MaterialTheme.shapes.large),
-            contentAlignment = Alignment.Center) {
-            Glyph(R.drawable.bot_mark, 48, Color.White)
-        }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        BotLogo(88)
         Spacer(Modifier.height(26.dp))
-        Box(Modifier.size(136.dp,4.dp).background(MaterialTheme.colorScheme.outlineVariant,CircleShape)) {
-            Box(Modifier.fillMaxWidth(progress.value).fillMaxHeight()
-                .background(MaterialTheme.colorScheme.primary,CircleShape))
+        Box(Modifier.size(136.dp, 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
+            Box(
+                Modifier.fillMaxWidth(progress.value).fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+            )
         }
     }
 }

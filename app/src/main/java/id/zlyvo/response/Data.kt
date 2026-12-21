@@ -195,18 +195,83 @@ private val Context.store by preferencesDataStore("settings")
 private val running = booleanPreferencesKey("running")
 private val delaySeconds = intPreferencesKey("delay")
 private val themeChoice = intPreferencesKey("theme")
+private val themeModeKey = stringPreferencesKey("theme_mode")
+private val systemFontKey = booleanPreferencesKey("system_font")
+private val cardShapeKey = stringPreferencesKey("card_shape")
+private val textScaleKey = intPreferencesKey("text_scale")
 
-data class Options(val active: Boolean = false, val seconds: Int = 3, val theme: Int = 0, val regular: Boolean = true, val business: Boolean = true, val parallel: Int = 3, val days: Int = 7, val indonesian: Boolean = false,
-    val memory: Boolean = false)
+internal fun legacyThemeMode(value: Int) = when (value) {
+    1 -> "light"
+    2 -> "dark"
+    else -> "system"
+}
+
+internal fun legacyThemeCode(mode: String) = when (mode) {
+    "light", "light_blur" -> 1
+    "dark", "amoled", "dark_blur" -> 2
+    else -> 0
+}
+
+data class Options(
+    val active: Boolean = false,
+    val seconds: Int = 3,
+    val theme: Int = 0,
+    val regular: Boolean = true,
+    val business: Boolean = true,
+    val parallel: Int = 3,
+    val days: Int = 7,
+    val indonesian: Boolean = false,
+    val memory: Boolean = false,
+    val themeMode: String = "system",
+    val systemFont: Boolean = false,
+    val cardShape: String = "soft",
+    val textScale: Int = 100
+)
 
 val Context.options get() = store.data.map {
-    Options(it[running] ?: false, it[delaySeconds] ?: 3, it[themeChoice] ?: 0,
-        it[regularKey] ?: true, it[businessKey] ?: true, it[parallelKey] ?: 3, it[daysKey] ?: 7, it[languageKey] ?: false, it[memoryKey] ?: false)
+    val legacyTheme = it[themeChoice] ?: 0
+    val mode = it[themeModeKey] ?: legacyThemeMode(legacyTheme)
+    val scale = (it[textScaleKey] ?: 100).coerceIn(80, 140)
+    val shape = it[cardShapeKey]?.takeIf { s -> s in setOf("square", "soft", "round") } ?: "soft"
+    Options(
+        it[running] ?: false,
+        it[delaySeconds] ?: 3,
+        legacyTheme,
+        it[regularKey] ?: true,
+        it[businessKey] ?: true,
+        it[parallelKey] ?: 3,
+        it[daysKey] ?: 7,
+        it[languageKey] ?: false,
+        it[memoryKey] ?: false,
+        mode,
+        it[systemFontKey] ?: false,
+        shape,
+        scale
+    )
 }
 
 suspend fun Context.setActive(value: Boolean) { store.edit { it[running] = value } }
 suspend fun Context.setDelay(value: Int) { store.edit { it[delaySeconds] = value } }
-suspend fun Context.saveTheme(value: Int) { store.edit { it[themeChoice] = value } }
+suspend fun Context.saveTheme(value: Int) {
+    store.edit {
+        it[themeChoice] = value
+        it[themeModeKey] = legacyThemeMode(value)
+    }
+}
+suspend fun Context.saveThemeMode(mode: String) {
+    store.edit {
+        it[themeModeKey] = mode
+        it[themeChoice] = legacyThemeCode(mode)
+    }
+}
+suspend fun Context.saveSystemFont(system: Boolean) { store.edit { it[systemFontKey] = system } }
+suspend fun Context.saveCardShape(shape: String) {
+    val normalized = if (shape in setOf("square", "soft", "round")) shape else "soft"
+    store.edit { it[cardShapeKey] = normalized }
+}
+suspend fun Context.saveTextScale(scale: Int) {
+    store.edit { it[textScaleKey] = scale.coerceIn(80, 140) }
+}
 
 private val regularKey = booleanPreferencesKey("regular")
 private val businessKey = booleanPreferencesKey("business")

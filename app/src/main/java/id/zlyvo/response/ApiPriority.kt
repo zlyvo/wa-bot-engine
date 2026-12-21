@@ -42,39 +42,88 @@ fun ApiPriority(vm: ApiViewModel, settings: AiSettings) {
                     i < dragging && i >= target -> step.toFloat()
                     else -> 0f
                 }
-                Surface(Modifier.fillMaxWidth().onSizeChanged { step = it.height.coerceAtLeast(1) }
-                    .zIndex(if (dragging == i) 1f else 0f).graphicsLayer { translationY = shift }
-                    .padding(vertical = 4.dp), shape = MaterialTheme.shapes.medium,
-                    tonalElevation = if (dragging == i) 8.dp else 0.dp) {
+                Surface(
+                    Modifier.fillMaxWidth().onSizeChanged { step = it.height.coerceAtLeast(1) }
+                        .zIndex(if (dragging == i) 1f else 0f).graphicsLayer { translationY = shift }
+                        .padding(vertical = 4.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = surfaceColor(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = surfaceBorder(),
+                    tonalElevation = if (dragging == i) 8.dp else 0.dp
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("≡", Modifier.testTag("handle$i").semantics {
-                            contentDescription = handle
-                            customActions = buildList {
-                                if (i > 0) add(CustomAccessibilityAction(up) { vm.move(i, i-1); true })
-                                if (i < profiles.lastIndex) add(CustomAccessibilityAction(down) { vm.move(i, i+1); true })
-                            }
-                        }.pointerInput(profiles, vm.busy) {
-                            if (!vm.busy) detectDragGestures(
-                                onDragStart = { dragging = i; offset = 0f },
-                                onDragCancel = { dragging = -1 },
-                                onDragEnd = {
-                                    val to = (i + (offset / step).roundToInt()).coerceIn(profiles.indices)
-                                    dragging = -1
-                                    vm.move(i, to)
+                        Text(
+                            "≡",
+                            Modifier.testTag("handle$i").semantics {
+                                contentDescription = handle
+                                customActions = buildList {
+                                    if (i > 0) add(CustomAccessibilityAction(up) { vm.move(i, i - 1); true })
+                                    if (i < profiles.lastIndex) add(CustomAccessibilityAction(down) { vm.move(i, i + 1); true })
                                 }
-                            ) { change, delta -> change.consume(); offset += delta.y }
-                        }.padding(16.dp), style = MaterialTheme.typography.headlineSmall)
-                        Column(Modifier.weight(1f).clickable(enabled = !vm.busy) { vm.start(i) }.padding(vertical = 14.dp)) {
-                            Text("${i + 1}   " + profile.model, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium)
-                            Text(if (profile.valid) profile.url().host else tr("API key required","Perlu kunci API"),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            }.pointerInput(profiles, vm.busy) {
+                                if (!vm.busy) detectDragGestures(
+                                    onDragStart = { dragging = i; offset = 0f },
+                                    onDragCancel = { dragging = -1 },
+                                    onDragEnd = {
+                                        val to = (i + (offset / step).roundToInt()).coerceIn(profiles.indices)
+                                        dragging = -1
+                                        vm.move(i, to)
+                                    }
+                                ) { change, delta -> change.consume(); offset += delta.y }
+                            }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Box(
+                            Modifier.size(28.dp).background(
+                                if (profile.enabled && profile.valid) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                                androidx.compose.foundation.shape.CircleShape
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "${i + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (profile.enabled && profile.valid) MaterialTheme.colorScheme.onTertiary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                        val label = tr("Enable API","Aktifkan API") + " " + (i + 1) + " " + profile.model
-                        Switch(profile.enabled, { vm.setEnabled(i, it) },
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            Modifier.weight(1f).clickable(enabled = !vm.busy) { vm.start(i) }.padding(vertical = 14.dp)
+                        ) {
+                            Text(
+                                profile.model,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                if (profile.valid) profile.url().host else tr("API key required", "Perlu kunci API"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        val label = tr("Enable API", "Aktifkan API") + " " + (i + 1) + " " + profile.model
+                        Switch(
+                            profile.enabled,
+                            { vm.setEnabled(i, it) },
                             modifier = Modifier.padding(end = 12.dp).testTag("apiSwitch$i")
                                 .semantics { contentDescription = label },
-                            enabled = !vm.busy)
+                            enabled = !vm.busy,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                                checkedBorderColor = MaterialTheme.colorScheme.tertiary,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.background,
+                                uncheckedBorderColor = MaterialTheme.colorScheme.outline
+                            )
+                        )
                     }
                 }
             }
