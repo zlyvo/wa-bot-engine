@@ -24,10 +24,30 @@ fun Field(label: String, value: String, multi: Boolean = false, secret: Boolean 
 }
 
 @Composable
-fun Toggle(label: String, checked: Boolean, set: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, set)
+fun Toggle(label: String, checked: Boolean, subtitle: String? = null, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = set,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                checkedBorderColor = MaterialTheme.colorScheme.tertiary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = MaterialTheme.colorScheme.background,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline
+            )
+        )
     }
 }
 
@@ -35,9 +55,16 @@ fun Toggle(label: String, checked: Boolean, set: (Boolean) -> Unit) {
 fun Pick(label: String, value: String, choices: List<String>, set: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilledTonalButton({ open = true }, Modifier.fillMaxWidth().heightIn(min=48.dp),
-            shape = MaterialTheme.shapes.small, colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground)) {
+        FilledTonalButton(
+            { open = true },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground
+            )
+        ) {
             Text("$label · $value  ▾", Modifier.weight(1f))
         }
         DropdownMenu(open, { open = false }) {
