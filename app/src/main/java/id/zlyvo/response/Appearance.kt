@@ -154,8 +154,8 @@ fun PersonalizeControls(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         listOf(
-            false to "Plus Jakarta Sans",
-            true to tr("System font", "Huruf sistem")
+            false to "Default",
+            true to "System Font"
         ).forEach { (system, label) ->
             FilterChip(
                 selected = o.systemFont == system,

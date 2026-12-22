@@ -224,7 +224,8 @@ fun FullEditor(
         if (LocalGlass.current) GlassBackground()
         Surface(
             Modifier.fillMaxSize(),
-            color = if (LocalGlass.current) Color.Transparent else MaterialTheme.colorScheme.background
+            color = if (LocalGlass.current) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("editor")) {
                 Row(
