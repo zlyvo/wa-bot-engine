@@ -1,0 +1,45 @@
+name: Publish signed APK 4.8
+on:
+  push:
+    branches: [publish-4.8]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /WA-Bot-Engine-v4.8.apk
+          sparse-checkout-cone-mode: false
+      - name: Prepare upgrade test
+        run: |
+          sudo chown "$USER" /dev/kvm
+          curl -fsSL https://github.com/zlyvo/wa-bot-engine/releases/download/v4.7/WA-Bot-Engine-v4.7.apk -o previous.apk
+          echo 'c88249844fc3ce389ff5911975888a6b6271a956d088e57a2da82d38ec8e7d39  previous.apk' | sha256sum -c
+      - name: Install 4.7 and update to 4.8
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install previous.apk
+            adb shell am start -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb install -r WA-Bot-Engine-v4.8.apk
+            adb shell dumpsys package id.zlyvo.response | grep -F 'versionName=4.8'
+            adb shell am start -W -n id.zlyvo.response/.MainActivity
+            sleep 3
+            adb shell pidof id.zlyvo.response
+      - name: Verify release and publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '6d66b9f652913474ff2b3d19a466dc4ed839874063d9e67838ced198690fd0bd  WA-Bot-Engine-v4.8.apk' | sha256sum -c
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify WA-Bot-Engine-v4.8.apk
+          gh release create v4.8 WA-Bot-Engine-v4.8.apk --target b4c2a2bb8b36b8fca6a06f6683203159a65f4fe1 --title "WA Bot Engine 4.8" --notes 'Download WA-Bot-Engine-v4.8.apk for Android 8.0 or later. Install directly over the signed 4.7 release. Search and select multiple phone contacts for Only contact and Except contact. Existing lists are preserved. Add API stays enabled while switching and reordering connections. The About link now reads Visit.
+
+          SHA-256 APK  6d66b9f652913474ff2b3d19a466dc4ed839874063d9e67838ced198690fd0bd'
